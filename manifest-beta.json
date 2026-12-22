@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 2,
+  "manifestVersion": "1.0.0-beta.1",
+  "channel": "beta",
+  "updatedAt": "2026-12-22T23:45:00Z",
+  "publishedBy": "youngtoaster",
+  "launcher": {
+    "latestVersion": "1.0.0",
+    "minSupportedVersion": "1.0.0",
+    "releasesUrl": "https://github.com/youngtoaster/FatGoats-Launcher/releases/latest",
+    "discordUrl": "https://discord.gg/fUhVgUEU4Q",
+    "discordInviteCode": "fUhVgUEU4Q",
+    "issuesUrl": "https://github.com/youngtoaster/FatGoats-Launcher/issues/new",
+    "discordWebhookUrl": ""
+  },
+  "theme": {
+    "active": "default",
+    "seasonalBanner": "Beta Channel Active — Testing upcoming builds before public rollout."
+  },
+  "maintenance": {
+    "enabled": false,
+    "message": ""
+  },
+  "admins": [
+    {
+      "githubUsername": "youngtoaster",
+      "displayName": "youngtoaster",
+      "role": "owner"
+    }
+  ],
+  "broadcastAlert": {
+    "id": "beta-welcome",
+    "title": "Beta Testing Channel Enabled",
+    "message": "You are viewing manifest-beta.json. Switch back to Stable anytime in Settings or per modpack.",
+    "severity": "info",
+    "createdAt": "2026-12-22T23:45:00Z"
+  },
+  "news": [
+    {
+      "id": "news-beta-tcg",
+      "title": "Beta: FatGoats TCG v18.1.0 Staging",
+      "summary": "Early verification channel for upcoming Astral Vault balance tweaks and shader compatibility tests.",
+      "body": "Switch to Beta inside the FatGoats TCG pack page to verify prerelease mods before they hit the Stable manifest.",
+      "date": "2026-12-22T23:45:00Z",
+      "category": "patch-notes",
+      "packId": "fatgoats-tcg",
+      "imageUrl": "https://raw.githubusercontent.com/youngtoaster/FatGoats-Launcher/main/public/tcg-showcase.png",
+      "author": "youngtoaster",
+      "pinned": true
+    }
+  ],
+  "events": [
+    {
+      "id": "evt-beta-stress",
+      "title": "Beta Server Stress Test",
+      "description": "Help test spectator collisions and Astral Crown particle load before public release.",
+      "startAt": "2026-12-24T22:00:00Z",
+      "packId": "fatgoats-tcg",
+      "rules": "Beta channel recommended. Post crash reports in Discord #bug-reports.",
+      "discordUrl": "https://discord.gg/fUhVgUEU4Q",
+      "kind": "community"
+    }
+  ],
+  "history": [
+    {
+      "version": "1.0.0-beta.1",
+      "publishedAt": "2026-12-22T23:45:00Z",
+      "publishedBy": "youngtoaster",
+      "channel": "beta",
+      "summary": "Initial Beta channel snapshot mirroring FatGoats TCG v18.1.0.",
+      "snapshotPath": "manifests/history/v1.0.0.json"
+    }
+  ],
+  "packs": [
+    {
+      "id": "fatgoats-tcg",
+      "name": "FatGoats TCG",
+      "tagline": "Beta Channel — 48 collectible 3D cards, holographic slabs, and live Duel Arena battles.",
+      "description": "Testing build for the flagship FatGoats Studios Minecraft Forge 1.20.1 modpack.",
+      "kind": "minecraft",
+      "version": "18.1.0-beta.1",
+      "accentColor": "#38BDF8",
+      "secondaryColor": "#F0A52B",
+      "heroImageUrl": "https://raw.githubusercontent.com/youngtoaster/FatGoats-Launcher/main/public/tcg-showcase.png",
+      "heroVideoUrl": "",
+      "iconUrl": "https://raw.githubusercontent.com/youngtoaster/FatGoats-Launcher/main/public/fatgoats-icon.png",
+      "sortOrder": 1,
+      "hidden": false,
+      "featured": true,
+      "supportsBeta": true,
+      "defaultLaunchMode": "auto-join",
+      "maintenance": {
+        "enabled": false,
+        "message": ""
+      },
+      "recommendedSpecs": {
+        "minRamMb": 4096,
+        "recommendedRamMb": 6144,
+        "diskSpaceMb": 2500,
+        "cpuHint": "Quad-core 3.0 GHz+"
+      },
+      "minecraft": {
+        "mcVersion": "1.20.1",
+        "loader": "forge",
+        "loaderVersion": "47.3.0",
+        "javaMajor": 17,
+        "serverAddress": "beta.fatgoats.xyz",
+        "serverPort": 25565,
+        "jvmArgs": ""
+      },
+      "files": [
+        {
+          "path": "mods/fatgoats-1.20.1-18.1.0.jar",
+          "url": "https://github.com/youngtoaster/fatgoats-tcg-forge/releases/download/v18.1.0/fatgoats-1.20.1-18.1.0.jar",
+          "sha256": "a936085027246f5fb8d9e003383c583d21a3e59baf67dc13a5dc44d9a613b67a",
+          "size": 51356712,
+          "optional": false,
+          "kind": "mod",
+          "description": "FatGoats TCG core mod (Beta staging)"
+        }
+      ],
+      "changelog": "### FatGoats TCG v18.1.0-beta.1\n- Beta channel pointing to v18.1.0 build for staging verification."
+    }
+  ]
+}

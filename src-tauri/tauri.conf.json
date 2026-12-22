@@ -1,0 +1,62 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "FatGoats Launcher",
+  "version": "1.0.0",
+  "identifier": "com.fatgoats.launcher",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "title": "FatGoats Launcher",
+        "label": "main",
+        "width": 1320,
+        "height": 840,
+        "minWidth": 1024,
+        "minHeight": 680,
+        "decorations": false,
+        "transparent": false,
+        "center": true,
+        "resizable": true,
+        "backgroundColor": "#0A0B0F"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' asset: https://asset.localhost; img-src 'self' data: blob: asset: https: http:; media-src 'self' data: blob: asset: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' ipc: http://ipc.localhost https://raw.githubusercontent.com https://api.github.com https://github.com https://login.microsoftonline.com https://api.minecraftservices.com https://api.adoptium.net https://meta.fabricmc.net https://meta.quiltmc.org https://launchermeta.mojang.com https://discord.com https://mc-heads.net https://crafatar.com;"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "publisher": "FatGoats Studios",
+    "shortDescription": "Official FatGoats Studios Game & Modpack Launcher",
+    "longDescription": "Manage, update, verify, and launch FatGoats Studios Minecraft modpacks and standalone desktop games with automatic delta updates, portable Java management, live server status, and built-in diagnostics.",
+    "windows": {
+      "nsis": {
+        "displayLanguageSelector": false,
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "compression": "lzma",
+        "languages": ["English"]
+      }
+    }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["fatgoats"]
+      }
+    }
+  }
+}
