@@ -37,7 +37,7 @@ export const TitleBar: React.FC = () => {
           FatGoats Launcher
         </span>
         <span className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
-          v1.2.0
+          v1.2.1
         </span>
         {manifestSource === 'fallback' && (
           <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">

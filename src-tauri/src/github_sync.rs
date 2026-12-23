@@ -52,8 +52,15 @@ pub async fn auto_pull_github_repo(repo_url: &str) -> Result<GitHubRepoDetails, 
         .await
         .map_err(|e| format!("Failed reaching GitHub API: {e}"))?;
     if !repo_resp.status().is_success() {
+        let hint = if repo_resp.status() == reqwest::StatusCode::NOT_FOUND && token.is_none() {
+            " This repo may be private — connect a GitHub token above (with read access to it) or make the repo public."
+        } else if repo_resp.status() == reqwest::StatusCode::NOT_FOUND {
+            " Check that the repo URL is spelled right and your connected GitHub token has access to it."
+        } else {
+            ""
+        };
         return Err(format!(
-            "GitHub repo '{slug}' could not be loaded (HTTP {}).",
+            "GitHub repo '{slug}' could not be loaded (HTTP {}).{hint}",
             repo_resp.status()
         ));
     }

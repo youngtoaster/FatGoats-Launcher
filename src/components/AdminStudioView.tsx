@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   Download,
+  ExternalLink,
   Eye,
   EyeOff,
   GitBranch,
@@ -27,7 +28,7 @@ import type {
   SeasonalTheme,
 } from '../types/manifest';
 import { useLauncherStore } from '../store/useLauncherStore';
-import { launcherApi, pickLocalFile } from '../lib/tauri';
+import { launcherApi, openExternalUrl, pickLocalFile } from '../lib/tauri';
 import { buildChangelogDiff } from '../lib/diff';
 import { formatBytes } from '../lib/format';
 
@@ -53,6 +54,8 @@ export const AdminStudioView: React.FC = () => {
   const [publishing, setPublishing] = useState(false);
   const [commitNote, setCommitNote] = useState('');
   const [dragOver, setDragOver] = useState(false);
+  const [highlightTokenBox, setHighlightTokenBox] = useState(false);
+  const tokenBoxRef = React.useRef<HTMLDivElement>(null);
 
   // GitHub Auto-Pull state
   const [githubPullUrl, setGithubPullUrl] = useState('');
@@ -339,7 +342,14 @@ export const AdminStudioView: React.FC = () => {
 
   const publish = async () => {
     if (!adminSession?.authenticated) {
-      pushToast('GitHub token required', 'warning', 'Enter your scoped GitHub token below to push live updates to all devices.');
+      setHighlightTokenBox(true);
+      tokenBoxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      window.setTimeout(() => setHighlightTokenBox(false), 3500);
+      pushToast(
+        'Connect GitHub first',
+        'warning',
+        'Paste a GitHub token in the highlighted box below so Publish Changes can push updates to GitHub.'
+      );
       return;
     }
     setPublishing(true);
@@ -428,11 +438,19 @@ export const AdminStudioView: React.FC = () => {
               <option value="beta">Publish to Beta</option>
             </select>
             <button
-              disabled={publishing || !adminSession?.authenticated}
+              disabled={publishing}
               onClick={() => void publish()}
-              className="rounded-xl bg-[var(--brand-primary)] px-4 py-2 text-xs font-bold text-[#0A0B0F] transition hover:brightness-110 disabled:opacity-40"
+              className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
+                adminSession?.authenticated
+                  ? 'bg-[var(--brand-primary)] text-[#0A0B0F] hover:brightness-110'
+                  : 'border border-[var(--brand-primary)]/45 bg-[var(--brand-primary)]/25 text-amber-100 hover:bg-[var(--brand-primary)]/35'
+              } disabled:opacity-50`}
             >
-              {publishing ? 'Publishing...' : 'Publish Changes'}
+              {publishing
+                ? 'Publishing...'
+                : adminSession?.authenticated
+                  ? 'Publish Changes'
+                  : 'Publish (Connect GitHub)'}
             </button>
             <button
               onClick={() => {
@@ -449,15 +467,35 @@ export const AdminStudioView: React.FC = () => {
 
         {/* GitHub Two-Way Sync Token */}
         {!adminSession?.authenticated ? (
-          <div className="glass-panel rounded-2xl p-5">
+          <div
+            ref={tokenBoxRef}
+            className={`glass-panel rounded-2xl p-5 transition ${
+              highlightTokenBox
+                ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)]/12 ring-2 ring-[var(--brand-primary)]/40'
+                : 'border-amber-500/30'
+            }`}
+          >
             <div className="flex items-start gap-3">
               <Lock className="mt-0.5 h-4 w-4 text-[var(--brand-primary)]" />
               <div className="flex-1">
-                <h2 className="font-display text-sm font-semibold text-white">
-                  Connect GitHub Token to Auto-Publish Changes
-                </h2>
-                <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                  Saved securely in Windows Credential Manager (never embedded in the `.exe`). Needs `Contents: Read & Write` on `youngtoaster/FatGoats-Launcher`.
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-display text-sm font-semibold text-white">
+                    Step 1 — Connect GitHub Token to Publish & Auto-Pull Private Repos
+                  </h2>
+                  <button
+                    onClick={() =>
+                      void openExternalUrl(
+                        'https://github.com/settings/personal-access-tokens/new'
+                      )
+                    }
+                    className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-white/10"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    <span>Create token on GitHub</span>
+                  </button>
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                  Saved securely in Windows Credential Manager (never embedded in the .exe). Grant repository permission <strong className="text-white">Contents: Read and write</strong> on <span className="font-mono text-white">youngtoaster/FatGoats-Launcher</span> (and read access to any private repo you want to Auto-Pull).
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <input
@@ -961,7 +999,7 @@ export const AdminStudioView: React.FC = () => {
               >
                 <Upload className="h-5 w-5 text-[var(--brand-primary)]" />
                 <p className="mt-1.5 text-xs text-white">
-                  Upload mod `.jar`, installer `.exe`/`.msi`, or build `.zip`
+                  Upload mod JAR, installer EXE/MSI, or build ZIP
                 </p>
                 <button
                   onClick={() => void stageAndHashFile()}

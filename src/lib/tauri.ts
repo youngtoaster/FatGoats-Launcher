@@ -256,10 +256,10 @@ export const launcherApi = {
   async checkUpdate(): Promise<UpdateInfo> {
     if (isTauriRuntime()) return invoke<UpdateInfo>('cmd_check_update');
     return {
-      currentVersion: '1.2.0',
-      latestVersion: '1.2.0',
+      currentVersion: '1.2.1',
+      latestVersion: '1.2.1',
       updateAvailable: false,
-      releaseName: 'v1.2.0',
+      releaseName: 'v1.2.1',
       releaseNotes: '',
       assetSize: 0,
       htmlUrl: 'https://github.com/youngtoaster/FatGoats-Launcher/releases/latest',
