@@ -78,7 +78,7 @@
       "tagline": "Beta Channel — 48 collectible 3D cards, holographic slabs, and live Duel Arena battles.",
       "description": "Testing build for the flagship FatGoats Studios Minecraft Forge 1.20.1 modpack.",
       "kind": "minecraft",
-      "version": "18.1.0-beta.1",
+      "version": "18.2.1-beta.1",
       "accentColor": "#38BDF8",
       "secondaryColor": "#F0A52B",
       "heroImageUrl": "https://raw.githubusercontent.com/youngtoaster/FatGoats-Launcher/main/public/tcg-showcase.png",
@@ -110,16 +110,16 @@
       },
       "files": [
         {
-          "path": "mods/fatgoats-1.20.1-18.1.0.jar",
-          "url": "https://github.com/youngtoaster/fatgoats-tcg-forge/releases/download/v18.1.0/fatgoats-1.20.1-18.1.0.jar",
-          "sha256": "a936085027246f5fb8d9e003383c583d21a3e59baf67dc13a5dc44d9a613b67a",
-          "size": 51356712,
+          "path": "mods/fatgoats-1.20.1-18.2.1.jar",
+          "url": "https://github.com/youngtoaster/FatGoats-Launcher/releases/download/mod-fatgoats-tcg-v18.2.1/fatgoats-1.20.1-18.2.1.jar",
+          "sha256": "7a10b2fc4600cc4904d28e75c95a03b89a46394d27d9c763963a8df510a44835",
+          "size": 51354784,
           "optional": false,
           "kind": "mod",
-          "description": "FatGoats TCG core mod (Beta staging)"
+          "description": "FatGoats TCG core mod (v18.2.1 — public mirror)"
         }
       ],
-      "changelog": "### FatGoats TCG v18.1.0-beta.1\n- Beta channel pointing to v18.1.0 build for staging verification."
+      "changelog": "### FatGoats TCG v18.2.1-beta.1\n- Beta channel pointing to v18.2.1 public mirror."
     }
   ]
 }

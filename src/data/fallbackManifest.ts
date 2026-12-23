@@ -126,8 +126,8 @@ export const FALLBACK_MANIFEST: LauncherManifest = {
       description:
         'The flagship FatGoats Studios Minecraft Forge 1.20.1 experience. Crack supernova booster packs, slab raw cards with fairy grading shows, wield the 3D Relic Staff, and step into the 25x14x21 Grand Duel Arena Stadium.',
       kind: 'minecraft',
-      version: '18.1.0',
-      githubRepo: 'youngtoaster/fatgoats-tcg-forge',
+      version: '18.2.1',
+      githubRepo: '',
       accentColor: '#F0A52B',
       secondaryColor: '#2B7CE9',
       heroImageUrl: '/tcg-showcase.png',
@@ -154,17 +154,17 @@ export const FALLBACK_MANIFEST: LauncherManifest = {
       },
       files: [
         {
-          path: 'mods/fatgoats-1.20.1-18.1.0.jar',
-          url: 'https://github.com/youngtoaster/fatgoats-tcg-forge/releases/download/v18.1.0/fatgoats-1.20.1-18.1.0.jar',
-          sha256: 'a936085027246f5fb8d9e003383c583d21a3e59baf67dc13a5dc44d9a613b67a',
-          size: 51356712,
+          path: 'mods/fatgoats-1.20.1-18.2.1.jar',
+          url: 'https://github.com/youngtoaster/FatGoats-Launcher/releases/download/mod-fatgoats-tcg-v18.2.1/fatgoats-1.20.1-18.2.1.jar',
+          sha256: '7a10b2fc4600cc4904d28e75c95a03b89a46394d27d9c763963a8df510a44835',
+          size: 51354784,
           optional: false,
           kind: 'mod',
-          description: 'FatGoats TCG core mod (Astral Vault v18.1.0)',
+          description: 'FatGoats TCG core mod (v18.2.1 — public mirror)',
         },
       ],
       changelog:
-        '### FatGoats TCG v18.1.0 (Astral Vault)\n- Added: 31 new Astral Vault item icons and Relic Staff 3D dual-hand rendering\n- Updated: Duel eligibility now requires unlocked or carried cards\n- Updated: Card Protector Sleeves guarantee PSA 5+ grading\n- Fixed: Expanded Duel Arena spectator collision boundaries',
+        '### FatGoats TCG v18.2.1\n- Latest compiled Forge 1.20.1 mod build mirrored to FatGoats-Launcher public assets\n- Includes Astral Vault v18.1/v18.2 updates, 3D Relic Staff rendering, and PSA 5+ Card Protector Sleeves',
     },
     {
       id: 'fatgoats-arena-fabric',
