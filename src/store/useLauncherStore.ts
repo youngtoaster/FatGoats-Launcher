@@ -83,6 +83,8 @@ interface LauncherStore {
   setUpdateInfo: (u: UpdateInfo | null) => void;
   updaterModalOpen: boolean;
   setUpdaterModalOpen: (v: boolean) => void;
+  selfUpdateProgress: { percent: number; stage: string } | null;
+  setSelfUpdateProgress: (p: { percent: number; stage: string } | null) => void;
 
   authModalOpen: boolean;
   setAuthModalOpen: (v: boolean) => void;
@@ -309,6 +311,8 @@ export const useLauncherStore = create<LauncherStore>((set, get) => ({
   setUpdateInfo: (u) => set({ updateInfo: u }),
   updaterModalOpen: false,
   setUpdaterModalOpen: (v) => set({ updaterModalOpen: v }),
+  selfUpdateProgress: null,
+  setSelfUpdateProgress: (p) => set({ selfUpdateProgress: p }),
 
   authModalOpen: false,
   setAuthModalOpen: (v) => set({ authModalOpen: v }),

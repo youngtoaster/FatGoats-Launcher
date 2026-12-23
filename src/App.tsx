@@ -15,6 +15,7 @@ import { SettingsView } from './components/SettingsView';
 import { CustomGameView } from './components/CustomGameView';
 import { DownloadBar } from './components/DownloadBar';
 import { Modals } from './components/Modals';
+import { SeamlessProgressOverlay } from './components/SeamlessProgressOverlay';
 
 export default function App() {
   const {
@@ -31,6 +32,7 @@ export default function App() {
     loadSystemSpecs,
     setDownload,
     setUpdateInfo,
+    setSelfUpdateProgress,
     toasts,
     dismissToast,
     customGames,
@@ -50,9 +52,25 @@ export default function App() {
 
   useEffect(() => {
     let unlistenDl: (() => void) | undefined;
+    let unlistenUpd: (() => void) | undefined;
     let unlistenProto: (() => void) | undefined;
 
     const boot = async () => {
+      unlistenDl = await launcherApi.onDownloadProgress((p) => {
+        setDownload(p);
+        if (p.status === 'complete') {
+          window.setTimeout(() => {
+            useLauncherStore.getState().setDownload(null);
+          }, 900);
+        }
+      });
+      unlistenUpd = await launcherApi.onUpdaterProgress((p) => {
+        setSelfUpdateProgress({
+          percent: p.percent,
+          stage: p.stage || 'Installing update...',
+        });
+      });
+
       const s = await launcherApi.loadSettings();
       await updateSettings(s);
       await Promise.all([loadManifest(s.globalChannel), loadSystemSpecs()]);
@@ -62,12 +80,16 @@ export default function App() {
         try {
           const upd = await launcherApi.checkUpdate();
           setUpdateInfo(upd);
+          // Silently download, install (/S), and auto-relaunch behind the progress bar
+          if (upd.updateAvailable && upd.downloadUrl && upd.assetName) {
+            setSelfUpdateProgress({ percent: 2, stage: 'Downloading update...' });
+            await launcherApi.installUpdate(upd.downloadUrl, upd.assetName);
+          }
         } catch {
-          // silently ignore offline update check
+          setSelfUpdateProgress(null);
         }
       }
 
-      unlistenDl = await launcherApi.onDownloadProgress((p) => setDownload(p));
       unlistenProto = await launcherApi.onProtocolLaunch((packId) => {
         setView('pack', packId);
         pushToast('Opened from fatgoats:// link', 'info', `Selected ${packId}`);
@@ -77,6 +99,7 @@ export default function App() {
     void boot();
     return () => {
       unlistenDl?.();
+      unlistenUpd?.();
       unlistenProto?.();
     };
   }, []);
@@ -108,6 +131,7 @@ export default function App() {
 
       <DownloadBar />
       <Modals />
+      <SeamlessProgressOverlay />
 
       {/* Toast Stack */}
       <div className="pointer-events-none fixed bottom-16 right-4 z-50 flex w-80 flex-col gap-2">

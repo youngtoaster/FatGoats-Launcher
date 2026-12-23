@@ -13,6 +13,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use tauri::{AppHandle, Emitter};
 
+#[cfg(target_os = "windows")]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 fn emit_status(
     app: Option<&AppHandle>,
     pack_id: &str,
@@ -311,15 +314,22 @@ pub async fn ensure_minecraft_client_installed_with_progress(
                 let _ = fs::write(&profiles_json, r#"{"profiles":{}}"#);
             }
 
-            emit_status(app, pack_id, "verifying", &format!("Installing {low_loader} {loader_version}"), 4, 5, &format!("Running {low_loader} client installer (first run takes ~30–60s)..."));
-            let output = Command::new(&java_exe)
+            emit_status(app, pack_id, "verifying", "Installing mod loader...", 4, 5, "Installing mod loader...");
+            let mut installer_cmd = Command::new(&java_exe);
+            installer_cmd
                 .current_dir(&mc_root)
                 .args([
                     "-jar",
                     &installer_jar.to_string_lossy(),
                     "--installClient",
                     &mc_root.to_string_lossy(),
-                ])
+                ]);
+            #[cfg(target_os = "windows")]
+            {
+                use std::os::windows::process::CommandExt;
+                installer_cmd.creation_flags(CREATE_NO_WINDOW);
+            }
+            let output = installer_cmd
                 .output()
                 .map_err(|e| format!("Failed starting {low_loader} installer: {e}"))?;
 
@@ -991,7 +1001,14 @@ fn find_javaw(dir: &Path) -> Option<PathBuf> {
 
 fn check_java_major(javaw: &Path) -> Option<u32> {
     let java_exe = javaw.with_file_name("java.exe");
-    let out = Command::new(java_exe).arg("-version").output().ok()?;
+    let mut cmd = Command::new(java_exe);
+    cmd.arg("-version");
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let out = cmd.output().ok()?;
     let text = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),

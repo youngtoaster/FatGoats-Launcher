@@ -137,8 +137,19 @@ pub fn create_desktop_shortcut(pack_id: &str, pack_name: &str) -> Result<String,
             pack_name.replace('\'', "''")
         );
 
+        use std::os::windows::process::CommandExt;
         let out = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &ps])
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                &ps,
+            ])
+            .creation_flags(0x0800_0000)
             .output()
             .map_err(|e| format!("PowerShell shortcut failed: {e}"))?;
 

@@ -256,10 +256,10 @@ export const launcherApi = {
   async checkUpdate(): Promise<UpdateInfo> {
     if (isTauriRuntime()) return invoke<UpdateInfo>('cmd_check_update');
     return {
-      currentVersion: '1.2.1',
-      latestVersion: '1.2.1',
+      currentVersion: '1.3.0',
+      latestVersion: '1.3.0',
       updateAvailable: false,
-      releaseName: 'v1.2.1',
+      releaseName: 'v1.3.0',
       releaseNotes: '',
       assetSize: 0,
       htmlUrl: 'https://github.com/youngtoaster/FatGoats-Launcher/releases/latest',
@@ -457,9 +457,9 @@ export const launcherApi = {
       ? listen<string>('protocol-launch', (ev) => cb(ev.payload))
       : Promise.resolve(() => {}),
 
-  onUpdaterProgress: (cb: (p: { downloaded: number; total: number; percent: number }) => void) =>
+  onUpdaterProgress: (cb: (p: { downloaded: number; total: number; percent: number; stage?: string }) => void) =>
     isTauriRuntime()
-      ? listen<{ downloaded: number; total: number; percent: number }>('updater-progress', (ev) =>
+      ? listen<{ downloaded: number; total: number; percent: number; stage?: string }>('updater-progress', (ev) =>
           cb(ev.payload)
         )
       : Promise.resolve(() => {}),

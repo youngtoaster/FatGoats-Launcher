@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ArrowDownCircle,
   Gamepad2,
   LogOut,
   MessageCircle,
@@ -343,67 +342,28 @@ const FeedbackModal: React.FC = () => {
 };
 
 const UpdaterModal: React.FC = () => {
-  const { updateInfo, updaterModalOpen, setUpdaterModalOpen, pushToast } = useLauncherStore();
-  const [progress, setProgress] = useState<number | null>(null);
+  const { updateInfo, updaterModalOpen, setUpdaterModalOpen, setSelfUpdateProgress, pushToast } =
+    useLauncherStore();
 
   useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    void launcherApi
-      .onUpdaterProgress((p) => setProgress(Math.round(p.percent)))
-      .then((fn) => {
-        unlisten = fn;
-      });
-    return () => unlisten?.();
-  }, []);
-
-  if (!updaterModalOpen || !updateInfo) return null;
-
-  const install = async () => {
+    if (!updaterModalOpen || !updateInfo) return;
     if (!updateInfo.downloadUrl || !updateInfo.assetName) {
-      await openExternalUrl(updateInfo.htmlUrl);
+      void openExternalUrl(updateInfo.htmlUrl);
+      setUpdaterModalOpen(false);
       return;
     }
-    try {
-      setProgress(1);
-      await launcherApi.installUpdate(updateInfo.downloadUrl, updateInfo.assetName);
-    } catch (e) {
-      setProgress(null);
-      pushToast('Update failed', 'error', String(e));
-    }
-  };
+    // Start silent in-app install + auto-restart right away with only the progress bar overlay.
+    setUpdaterModalOpen(false);
+    setSelfUpdateProgress({ percent: 2, stage: 'Downloading update...' });
+    void launcherApi
+      .installUpdate(updateInfo.downloadUrl, updateInfo.assetName)
+      .catch((e) => {
+        setSelfUpdateProgress(null);
+        pushToast('Update failed', 'error', String(e));
+      });
+  }, [updaterModalOpen, updateInfo]);
 
-  return (
-    <ModalShell
-      title={`Launcher Update v${updateInfo.latestVersion}`}
-      onClose={() => setUpdaterModalOpen(false)}
-    >
-      <div className="space-y-4">
-        <p className="text-xs text-[var(--text-secondary)]">
-          Current version: v{updateInfo.currentVersion} → New: v{updateInfo.latestVersion}
-        </p>
-        {updateInfo.releaseNotes && (
-          <pre className="max-h-40 overflow-auto rounded-xl bg-black/40 p-3 font-sans text-xs text-zinc-300">
-            {updateInfo.releaseNotes}
-          </pre>
-        )}
-        {progress !== null && (
-          <div className="h-2 overflow-hidden rounded-full bg-white/10">
-            <div
-              className="h-full bg-[var(--brand-primary)] transition-all"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-        )}
-        <button
-          onClick={() => void install()}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] py-2.5 text-xs font-bold text-[#0A0B0F]"
-        >
-          <ArrowDownCircle className="h-4 w-4" />
-          <span>{progress !== null ? `Downloading (${progress}%)...` : 'Download & Install'}</span>
-        </button>
-      </div>
-    </ModalShell>
-  );
+  return null;
 };
 
 const ModalShell: React.FC<{
