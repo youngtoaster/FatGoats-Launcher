@@ -143,6 +143,15 @@ pub fn run() {
             commands::cmd_submit_feedback,
             commands::cmd_launch_external_exe,
             commands::cmd_hide_to_tray,
+            commands::cmd_github_auto_pull,
+            commands::cmd_fetch_repo_activity,
+            commands::cmd_list_installed_states,
+            commands::cmd_check_app_updates,
+            commands::cmd_fetch_mc_versions,
+            commands::cmd_fetch_loader_versions,
+            commands::cmd_install_mc_runtime,
+            commands::cmd_get_social_oauth_url,
+            commands::cmd_verify_local_admin,
         ])
         .run(tauri::generate_context!())
         .expect("error while running FatGoats Launcher");

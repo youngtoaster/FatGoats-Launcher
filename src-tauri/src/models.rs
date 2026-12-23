@@ -193,8 +193,10 @@ pub struct PackEntry {
     pub tagline: String,
     #[serde(default)]
     pub description: String,
-    pub kind: String, // "minecraft" | "generic"
+    pub kind: String, // "minecraft" | "game" | "app" | "generic"
     pub version: String,
+    #[serde(default)]
+    pub github_repo: String,
     #[serde(default = "default_accent")]
     pub accent_color: String,
     #[serde(default)]
@@ -205,6 +207,8 @@ pub struct PackEntry {
     pub hero_video_url: String,
     #[serde(default)]
     pub icon_url: String,
+    #[serde(default)]
+    pub logo_url: String,
     #[serde(default)]
     pub sort_order: i32,
     #[serde(default)]
@@ -283,6 +287,10 @@ pub struct LauncherSettings {
     pub pack_channels: HashMap<String, String>,
     pub optional_mods_enabled: HashMap<String, Vec<String>>,
     pub microsoft_client_id: String,
+    #[serde(default)]
+    pub discord_client_id: String,
+    #[serde(default)]
+    pub google_client_id: String,
 }
 
 impl Default for LauncherSettings {
@@ -303,6 +311,8 @@ impl Default for LauncherSettings {
             pack_channels: HashMap::new(),
             optional_mods_enabled: HashMap::new(),
             microsoft_client_id: String::new(),
+            discord_client_id: String::new(),
+            google_client_id: String::new(),
         }
     }
 }
@@ -475,4 +485,96 @@ pub struct LaunchOutcome {
     pub command_preview: String,
     pub message: String,
     pub java_path: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledPackState {
+    pub pack_id: String,
+    pub version: String,
+    pub installed_at: String,
+    pub github_tag: String,
+    pub file_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppUpdateStatus {
+    pub pack_id: String,
+    pub installed: bool,
+    pub installed_version: String,
+    pub latest_version: String,
+    pub update_available: bool,
+    pub source: String, // "manifest" | "github" | "up-to-date"
+    pub release_notes: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitHubReleaseItem {
+    pub tag_name: String,
+    pub name: String,
+    pub body: String,
+    pub published_at: String,
+    pub html_url: String,
+    pub prerelease: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitHubIssueItem {
+    pub number: u64,
+    pub title: String,
+    pub state: String,
+    pub labels: Vec<String>,
+    pub author: String,
+    pub created_at: String,
+    pub html_url: String,
+    pub comments: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitHubRepoDetails {
+    pub slug: String,
+    pub name: String,
+    pub description: String,
+    pub html_url: String,
+    pub icon_url: String,
+    pub hero_image_url: String,
+    pub latest_version: String,
+    pub latest_tag: String,
+    pub changelog: String,
+    pub suggested_kind: String, // "minecraft" | "game" | "app"
+    pub files: Vec<ManifestFile>,
+    pub detected_executable: String,
+    pub releases: Vec<GitHubReleaseItem>,
+    pub issues: Vec<GitHubIssueItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitHubRepoActivity {
+    pub repo_slug: String,
+    pub releases: Vec<GitHubReleaseItem>,
+    pub issues: Vec<GitHubIssueItem>,
+    pub open_bugs_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoaderVersionsResult {
+    pub loader: String,
+    pub mc_version: String,
+    pub versions: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SocialAccount {
+    pub provider: String, // "discord" | "google"
+    pub id: String,
+    pub display_name: String,
+    pub email: String,
+    pub avatar_url: String,
 }

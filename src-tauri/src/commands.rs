@@ -312,3 +312,71 @@ pub fn cmd_hide_to_tray(app: AppHandle) {
         let _ = win.hide();
     }
 }
+
+#[tauri::command]
+pub async fn cmd_github_auto_pull(repo_url: String) -> Result<GitHubRepoDetails, String> {
+    github_sync::auto_pull_github_repo(&repo_url).await
+}
+
+#[tauri::command]
+pub async fn cmd_fetch_repo_activity(repo_url: String) -> Result<GitHubRepoActivity, String> {
+    github_sync::fetch_repo_activity(&repo_url).await
+}
+
+#[tauri::command]
+pub fn cmd_list_installed_states(pack_ids: Vec<String>) -> Vec<InstalledPackState> {
+    downloader::list_all_installed_states(&pack_ids)
+}
+
+#[tauri::command]
+pub async fn cmd_check_app_updates(packs: Vec<PackEntry>) -> Vec<AppUpdateStatus> {
+    downloader::check_all_pack_updates(&packs).await
+}
+
+#[tauri::command]
+pub async fn cmd_fetch_mc_versions() -> Result<Vec<String>, String> {
+    minecraft::fetch_mc_versions().await
+}
+
+#[tauri::command]
+pub async fn cmd_fetch_loader_versions(
+    loader: String,
+    mc_version: String,
+) -> Result<LoaderVersionsResult, String> {
+    minecraft::fetch_loader_versions(&loader, &mc_version).await
+}
+
+#[tauri::command]
+pub async fn cmd_install_mc_runtime(
+    mc_version: String,
+    loader: String,
+    loader_version: String,
+    java_major: u32,
+) -> Result<String, String> {
+    let java = minecraft::ensure_portable_java(java_major).await?;
+    let jar = minecraft::ensure_minecraft_client_installed(&mc_version, &loader, &loader_version).await?;
+    Ok(format!(
+        "Installed Java {} ({}) and Minecraft {} ({} {}) at {}",
+        java_major,
+        java.display(),
+        mc_version,
+        loader,
+        loader_version,
+        jar.display()
+    ))
+}
+
+#[tauri::command]
+pub fn cmd_get_social_oauth_url(provider: String, client_id: String) -> Result<String, String> {
+    auth::build_social_oauth_url(&provider, &client_id)
+}
+
+/// Verifies local Admin Studio UI gate credentials using a precomputed salted SHA-256 digest.
+#[tauri::command]
+pub fn cmd_verify_local_admin(username: String, password: String) -> bool {
+    use sha2::{Digest, Sha256};
+    const EXPECTED_HASH: &str = "d2b27c28ce89cdcb6d7e7ab06d821d86122fb10c4a7e91961fa595538030847c";
+    let mut hasher = Sha256::new();
+    hasher.update(format!("fg-admin-v1:{}:{}", username.trim().to_lowercase(), password.trim()));
+    hex::encode(hasher.finalize()) == EXPECTED_HASH
+}

@@ -1,8 +1,10 @@
 import { create } from 'zustand';
 import type {
   AdminSession,
+  AppUpdateStatus,
   CustomLocalGame,
   DownloadProgress,
+  InstalledPackState,
   LaunchProfile,
   LauncherManifest,
   LauncherSettings,
@@ -10,6 +12,7 @@ import type {
   PlaytimeRecord,
   ReleaseChannel,
   SeasonalTheme,
+  SocialAccount,
   SystemSpecs,
   UpdateInfo,
 } from '../types/manifest';
@@ -57,8 +60,21 @@ interface LauncherStore {
   account: MinecraftAccount | null;
   setAccount: (acc: MinecraftAccount | null) => void;
 
+  socialAccount: SocialAccount | null;
+  setSocialAccount: (acc: SocialAccount | null) => void;
+
+  // Local username/password admin UI gate (unlocked from bottom of Settings)
+  isAdminUnlocked: boolean;
+  setAdminUnlocked: (v: boolean) => void;
+
   adminSession: AdminSession | null;
   setAdminSession: (s: AdminSession | null) => void;
+
+  // Per-pack installed states & startup update check statuses
+  installedStates: Record<string, InstalledPackState>;
+  appUpdates: Record<string, AppUpdateStatus>;
+  refreshInstalledAndUpdates: () => Promise<void>;
+  markPackInstalled: (packId: string, version: string) => void;
 
   download: DownloadProgress | null;
   setDownload: (d: DownloadProgress | null) => void;
@@ -180,6 +196,8 @@ export const useLauncherStore = create<LauncherStore>((set, get) => ({
     packChannels: {},
     optionalModsEnabled: {},
     microsoftClientId: '',
+    discordClientId: '',
+    googleClientId: '',
   },
   updateSettings: async (patch) => {
     const next = { ...get().settings, ...patch };
@@ -213,8 +231,76 @@ export const useLauncherStore = create<LauncherStore>((set, get) => ({
     set({ account: acc });
   },
 
+  socialAccount: loadJson<SocialAccount | null>('fg_social_account', null),
+  setSocialAccount: (acc) => {
+    if (acc) localStorage.setItem('fg_social_account', JSON.stringify(acc));
+    else localStorage.removeItem('fg_social_account');
+    set({ socialAccount: acc });
+  },
+
+  isAdminUnlocked: loadJson<boolean>('fg_admin_unlocked', false),
+  setAdminUnlocked: (v) => {
+    localStorage.setItem('fg_admin_unlocked', JSON.stringify(v));
+    set({ isAdminUnlocked: v });
+  },
+
   adminSession: null,
   setAdminSession: (s) => set({ adminSession: s }),
+
+  installedStates: loadJson<Record<string, InstalledPackState>>('fg_installed', {}),
+  appUpdates: {},
+  refreshInstalledAndUpdates: async () => {
+    const packs = get().getActiveManifest().packs;
+    const ids = packs.map((p) => p.id);
+    const localStates = await launcherApi.listInstalledStates(ids);
+    const merged: Record<string, InstalledPackState> = { ...get().installedStates };
+    for (const s of localStates) merged[s.packId] = s;
+    set({ installedStates: merged });
+    localStorage.setItem('fg_installed', JSON.stringify(merged));
+
+    const updates = await launcherApi.checkAppUpdates(packs);
+    const updMap: Record<string, AppUpdateStatus> = {};
+    for (const u of updates) {
+      const local = merged[u.packId];
+      const installed = u.installed || Boolean(local);
+      const installedVersion = u.installedVersion || local?.version || '';
+      updMap[u.packId] = {
+        ...u,
+        installed,
+        installedVersion,
+        updateAvailable: installed && installedVersion !== u.latestVersion,
+      };
+    }
+    set({ appUpdates: updMap });
+  },
+  markPackInstalled: (packId, version) => {
+    const next = {
+      ...get().installedStates,
+      [packId]: {
+        packId,
+        version,
+        installedAt: new Date().toISOString(),
+        githubTag: `v${version}`,
+        fileCount: 1,
+      },
+    };
+    localStorage.setItem('fg_installed', JSON.stringify(next));
+    set((s) => ({
+      installedStates: next,
+      appUpdates: {
+        ...s.appUpdates,
+        [packId]: {
+          packId,
+          installed: true,
+          installedVersion: version,
+          latestVersion: version,
+          updateAvailable: false,
+          source: 'up-to-date',
+          releaseNotes: s.appUpdates[packId]?.releaseNotes || '',
+        },
+      },
+    }));
+  },
 
   download: null,
   setDownload: (d) => set({ download: d }),

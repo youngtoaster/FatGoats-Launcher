@@ -14,6 +14,7 @@ import { windowControls } from '../lib/tauri';
 export const TitleBar: React.FC = () => {
   const {
     account,
+    socialAccount,
     setAuthModalOpen,
     setFeedbackModalOpen,
     updateInfo,
@@ -36,7 +37,7 @@ export const TitleBar: React.FC = () => {
           FatGoats Launcher
         </span>
         <span className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
-          v1.0.0
+          v1.1.0
         </span>
         {manifestSource === 'fallback' && (
           <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
@@ -83,12 +84,25 @@ export const TitleBar: React.FC = () => {
           <span className="hidden sm:inline">Feedback</span>
         </button>
 
-        {/* Minecraft Account Badge */}
+        {/* Launcher Account Badge (Discord / Google) */}
         <button
           onClick={() => setAuthModalOpen(true)}
           className="flex h-8 items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-white/[0.03] px-2.5 text-xs transition hover:border-[var(--border-strong)] hover:bg-white/[0.07]"
         >
-          {account ? (
+          {socialAccount ? (
+            <>
+              {socialAccount.avatarUrl && (
+                <img
+                  src={socialAccount.avatarUrl}
+                  alt={socialAccount.displayName}
+                  className="h-5 w-5 rounded-full bg-black/40"
+                />
+              )}
+              <span className="max-w-[110px] truncate font-medium text-white">
+                {socialAccount.displayName}
+              </span>
+            </>
+          ) : account ? (
             <>
               <img
                 src={account.skinHeadUrl}

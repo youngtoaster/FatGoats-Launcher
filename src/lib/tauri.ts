@@ -5,13 +5,18 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type {
   AdminSession,
+  AppUpdateStatus,
   ConflictIssue,
   CrashReportInfo,
   DeviceCodePrompt,
   DownloadProgress,
+  GitHubRepoActivity,
+  GitHubRepoDetails,
+  InstalledPackState,
   LaunchOutcome,
   LauncherManifest,
   LauncherSettings,
+  LoaderVersionsResult,
   LocalAssetFile,
   MinecraftAccount,
   NetworkDiagnostics,
@@ -93,6 +98,8 @@ export const launcherApi = {
       packChannels: {},
       optionalModsEnabled: {},
       microsoftClientId: '',
+      discordClientId: '',
+      googleClientId: '',
     };
   },
 
@@ -249,10 +256,10 @@ export const launcherApi = {
   async checkUpdate(): Promise<UpdateInfo> {
     if (isTauriRuntime()) return invoke<UpdateInfo>('cmd_check_update');
     return {
-      currentVersion: '1.0.0',
-      latestVersion: '1.0.0',
+      currentVersion: '1.1.0',
+      latestVersion: '1.1.0',
       updateAvailable: false,
-      releaseName: 'v1.0.0',
+      releaseName: 'v1.1.0',
       releaseNotes: '',
       assetSize: 0,
       htmlUrl: 'https://github.com/youngtoaster/FatGoats-Launcher/releases/latest',
@@ -303,6 +310,142 @@ export const launcherApi = {
 
   launchExternalExe: (path: string, args: string[]) =>
     invoke<number>('cmd_launch_external_exe', { path, args }),
+
+  githubAutoPull: async (repoUrl: string): Promise<GitHubRepoDetails> => {
+    if (isTauriRuntime()) {
+      return invoke<GitHubRepoDetails>('cmd_github_auto_pull', { repoUrl });
+    }
+    const clean = repoUrl.trim().replace(/\.git$/, '').replace(/\/$/, '').replace(/^https?:\/\/github\.com\//, '');
+    const resp = await fetch(`https://api.github.com/repos/${clean}`);
+    if (!resp.ok) throw new Error(`GitHub returned HTTP ${resp.status}`);
+    const repo = await resp.json();
+    const relResp = await fetch(`https://api.github.com/repos/${clean}/releases?per_page=8`);
+    const rels = relResp.ok ? await relResp.json() : [];
+    const issResp = await fetch(`https://api.github.com/repos/${clean}/issues?state=all&per_page=15`);
+    const iss = issResp.ok ? await issResp.json() : [];
+    const latest = rels[0];
+    const tag = latest?.tag_name || 'v1.0.0';
+    return {
+      slug: clean,
+      name: (repo.name || clean).replace(/[-_]/g, ' '),
+      description: repo.description || '',
+      htmlUrl: repo.html_url || `https://github.com/${clean}`,
+      iconUrl: repo.owner?.avatar_url || '',
+      heroImageUrl: `https://opengraph.githubassets.com/1/${clean}`,
+      latestVersion: tag.replace(/^[vV]/, ''),
+      latestTag: tag,
+      changelog: latest?.body || '',
+      suggestedKind: clean.toLowerCase().includes('forge') || clean.toLowerCase().includes('fabric') ? 'minecraft' : 'app',
+      detectedExecutable: '',
+      files: (latest?.assets || []).map((a: Record<string, unknown>) => ({
+        path: String(a.name || '').toLowerCase().endsWith('.jar') ? `mods/${a.name}` : String(a.name || ''),
+        url: String(a.browser_download_url || ''),
+        sha256: String(a.digest || '').replace(/^sha256:/, ''),
+        size: Number(a.size || 0),
+        optional: false,
+        kind: String(a.name || '').toLowerCase().endsWith('.jar') ? 'mod' : String(a.name || '').toLowerCase().endsWith('.zip') ? 'archive' : 'binary',
+        description: `Pulled from ${clean} ${tag}`,
+      })),
+      releases: rels.map((rv: Record<string, unknown>) => ({
+        tagName: String(rv.tag_name || ''),
+        name: String(rv.name || rv.tag_name || ''),
+        body: String(rv.body || ''),
+        publishedAt: String(rv.published_at || ''),
+        htmlUrl: String(rv.html_url || ''),
+        prerelease: Boolean(rv.prerelease),
+      })),
+      issues: iss.filter((x: Record<string, unknown>) => !x.pull_request).map((x: Record<string, unknown>) => ({
+        number: Number(x.number || 0),
+        title: String(x.title || ''),
+        state: String(x.state || 'open'),
+        labels: Array.isArray(x.labels) ? x.labels.map((l: Record<string, unknown>) => String(l.name || '')) : [],
+        author: String((x.user as Record<string, unknown> | undefined)?.login || 'user'),
+        createdAt: String(x.created_at || ''),
+        htmlUrl: String(x.html_url || ''),
+        comments: Number(x.comments || 0),
+      })),
+    };
+  },
+
+  fetchRepoActivity: async (repoUrl: string): Promise<GitHubRepoActivity> => {
+    if (isTauriRuntime()) {
+      return invoke<GitHubRepoActivity>('cmd_fetch_repo_activity', { repoUrl });
+    }
+    const details = await launcherApi.githubAutoPull(repoUrl);
+    return {
+      repoSlug: details.slug,
+      releases: details.releases,
+      issues: details.issues,
+      openBugsCount: details.issues.filter((i) => i.state === 'open').length,
+    };
+  },
+
+  listInstalledStates: (packIds: string[]): Promise<InstalledPackState[]> =>
+    isTauriRuntime()
+      ? invoke<InstalledPackState[]>('cmd_list_installed_states', { packIds })
+      : Promise.resolve([]),
+
+  checkAppUpdates: (packs: PackEntry[]): Promise<AppUpdateStatus[]> =>
+    isTauriRuntime()
+      ? invoke<AppUpdateStatus[]>('cmd_check_app_updates', { packs })
+      : Promise.resolve(
+          packs.map((p) => ({
+            packId: p.id,
+            installed: false,
+            installedVersion: '',
+            latestVersion: p.version,
+            updateAvailable: false,
+            source: 'manifest' as const,
+            releaseNotes: p.changelog,
+          }))
+        ),
+
+  fetchMcVersions: async (): Promise<string[]> => {
+    if (isTauriRuntime()) return invoke<string[]>('cmd_fetch_mc_versions');
+    const resp = await fetch('https://launchermeta.mojang.com/mc/game/version_manifest_v2.json');
+    const data = await resp.json();
+    return (data.versions || [])
+      .filter((v: Record<string, unknown>) => v.type === 'release')
+      .map((v: Record<string, unknown>) => String(v.id))
+      .slice(0, 40);
+  },
+
+  fetchLoaderVersions: async (loader: string, mcVersion: string): Promise<LoaderVersionsResult> => {
+    if (isTauriRuntime()) {
+      return invoke<LoaderVersionsResult>('cmd_fetch_loader_versions', { loader, mcVersion });
+    }
+    if (loader === 'fabric') {
+      const r = await fetch(`https://meta.fabricmc.net/v2/versions/loader/${mcVersion}`);
+      const arr = r.ok ? await r.json() : [];
+      return { loader, mcVersion, versions: arr.map((x: { loader: { version: string } }) => x.loader.version).slice(0, 20) };
+    }
+    if (loader === 'forge') return { loader, mcVersion, versions: ['47.3.0', '47.2.20'] };
+    if (loader === 'neoforge') return { loader, mcVersion, versions: ['21.1.77', '21.0.167'] };
+    return { loader, mcVersion, versions: ['vanilla'] };
+  },
+
+  installMcRuntime: (mcVersion: string, loader: string, loaderVersion: string, javaMajor: number) =>
+    isTauriRuntime()
+      ? invoke<string>('cmd_install_mc_runtime', { mcVersion, loader, loaderVersion, javaMajor })
+      : Promise.resolve(`Ready to install Minecraft ${mcVersion} (${loader} ${loaderVersion}) on desktop.`),
+
+  getSocialOauthUrl: (provider: 'discord' | 'google', clientId: string): Promise<string> =>
+    isTauriRuntime()
+      ? invoke<string>('cmd_get_social_oauth_url', { provider, clientId })
+      : Promise.reject('Configure OAuth Client ID in Settings > Sign-In Providers.'),
+
+  verifyLocalAdmin: async (username: string, password: string): Promise<boolean> => {
+    if (isTauriRuntime()) {
+      return invoke<boolean>('cmd_verify_local_admin', { username, password });
+    }
+    // Browser preview fallback using Web Crypto SHA-256 against identical salted digest
+    const data = new TextEncoder().encode(`fg-admin-v1:${username.trim().toLowerCase()}:${password.trim()}`);
+    const hashBuf = await crypto.subtle.digest('SHA-256', data);
+    const hex = Array.from(new Uint8Array(hashBuf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    return hex === 'd2b27c28ce89cdcb6d7e7ab06d821d86122fb10c4a7e91961fa595538030847c';
+  },
 
   onDownloadProgress: (cb: (p: DownloadProgress) => void) =>
     isTauriRuntime()

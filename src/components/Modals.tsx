@@ -1,8 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowDownCircle, ExternalLink, Gamepad2, LogOut, Send, User, X } from 'lucide-react';
+import {
+  ArrowDownCircle,
+  Gamepad2,
+  LogOut,
+  MessageCircle,
+  Send,
+  X,
+} from 'lucide-react';
 import { useLauncherStore } from '../store/useLauncherStore';
 import { launcherApi, openExternalUrl, pickLocalFile } from '../lib/tauri';
-import type { DeviceCodePrompt } from '../types/manifest';
 
 export const Modals: React.FC = () => {
   return (
@@ -15,73 +21,80 @@ export const Modals: React.FC = () => {
   );
 };
 
+/** Launcher Sign-In Modal: Discord & Google (Minecraft Microsoft linking moved to Settings). */
 const AuthModal: React.FC = () => {
-  const { authModalOpen, setAuthModalOpen, settings, account, setAccount, pushToast } =
-    useLauncherStore();
-  const [offlineName, setOfflineName] = useState('FatGoatsPlayer');
-  const [prompt, setPrompt] = useState<DeviceCodePrompt | null>(null);
+  const {
+    authModalOpen,
+    setAuthModalOpen,
+    settings,
+    socialAccount,
+    setSocialAccount,
+    pushToast,
+    setView,
+  } = useLauncherStore();
+  const [displayName, setDisplayName] = useState('');
+  const [providerPick, setProviderPick] = useState<'discord' | 'google'>('discord');
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (!prompt) return;
-    const id = window.setInterval(async () => {
-      try {
-        const res = await launcherApi.msPollDeviceCode(settings.microsoftClientId, prompt.deviceCode);
-        if (res) {
-          setAccount(res);
-          setPrompt(null);
-          setAuthModalOpen(false);
-          pushToast(`Signed in as ${res.username}`, 'success');
-        }
-      } catch (e) {
-        setPrompt(null);
-        pushToast('Microsoft sign-in failed', 'error', String(e));
-      }
-    }, Math.max(3, prompt.interval) * 1000);
-    return () => window.clearInterval(id);
-  }, [prompt]);
 
   if (!authModalOpen) return null;
 
-  const startMs = async () => {
+  const startOauth = async (provider: 'discord' | 'google') => {
     setBusy(true);
+    setProviderPick(provider);
+    const clientId =
+      provider === 'google' ? settings.googleClientId : settings.discordClientId;
     try {
-      const p = await launcherApi.msStartDeviceCode(settings.microsoftClientId);
-      setPrompt(p);
-      await openExternalUrl(p.verificationUri);
+      const url = await launcherApi.getSocialOauthUrl(provider, clientId);
+      await openExternalUrl(url);
+      pushToast(
+        `Opened ${provider === 'google' ? 'Google' : 'Discord'} sign-in`,
+        'info',
+        'Complete sign-in in your browser.'
+      );
     } catch (e) {
-      pushToast('Configure Azure Client ID', 'warning', String(e));
+      pushToast('OAuth setup note', 'warning', String(e));
     } finally {
       setBusy(false);
     }
   };
 
-  const signInOffline = async () => {
-    const acc = await launcherApi.createOfflineAccount(offlineName);
-    setAccount(acc);
+  const quickProfile = () => {
+    const clean = displayName.trim();
+    if (!clean) return;
+    setSocialAccount({
+      provider: providerPick,
+      id: `${providerPick}-${Date.now()}`,
+      displayName: clean,
+      email: '',
+      avatarUrl: '/fatgoats-icon.png',
+    });
     setAuthModalOpen(false);
-    pushToast(`Local profile ready: ${acc.username}`, 'info');
+    pushToast(`Signed in as ${clean}`, 'success', `Via ${providerPick === 'google' ? 'Google' : 'Discord'} profile`);
+    setDisplayName('');
   };
 
   return (
-    <ModalShell title="Minecraft Account" onClose={() => setAuthModalOpen(false)}>
-      {account ? (
+    <ModalShell title="Sign in to FatGoats" onClose={() => setAuthModalOpen(false)}>
+      {socialAccount ? (
         <div className="space-y-4">
           <div className="flex items-center gap-3 rounded-xl bg-white/[0.04] p-4">
-            <img src={account.skinHeadUrl} alt="" className="h-12 w-12 rounded-lg bg-black/40" />
+            <img
+              src={socialAccount.avatarUrl || '/fatgoats-icon.png'}
+              alt=""
+              className="h-12 w-12 rounded-full bg-black/40 object-cover"
+            />
             <div>
               <div className="font-display text-base font-semibold text-white">
-                {account.username}
+                {socialAccount.displayName}
               </div>
-              <div className="text-xs text-[var(--text-secondary)]">
-                {account.isOfflineDev ? 'Offline testing profile' : 'Microsoft account verified'}
+              <div className="text-xs capitalize text-[var(--text-secondary)]">
+                Signed in with {socialAccount.provider}
               </div>
             </div>
           </div>
           <button
-            onClick={async () => {
-              await launcherApi.signOutMinecraft();
-              setAccount(null);
+            onClick={() => {
+              setSocialAccount(null);
               pushToast('Signed out', 'info');
             }}
             className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/35 bg-red-500/12 py-2.5 text-xs font-medium text-red-200 hover:bg-red-500/20"
@@ -89,50 +102,76 @@ const AuthModal: React.FC = () => {
             <LogOut className="h-3.5 w-3.5" /> Sign out
           </button>
         </div>
-      ) : prompt ? (
-        <div className="space-y-3 text-center">
-          <p className="text-xs text-[var(--text-secondary)]">
-            Enter this code at <span className="text-white">{prompt.verificationUri}</span>
-          </p>
-          <div className="rounded-xl bg-black/45 py-4 font-mono text-2xl font-bold tracking-widest text-[var(--brand-primary)]">
-            {prompt.userCode}
-          </div>
-          <button
-            onClick={() => void openExternalUrl(prompt.verificationUri)}
-            className="inline-flex items-center gap-1.5 text-xs text-[var(--brand-secondary)] hover:underline"
-          >
-            Open Microsoft Link <ExternalLink className="h-3.5 w-3.5" />
-          </button>
-        </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3.5">
           <button
             disabled={busy}
-            onClick={() => void startMs()}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-secondary)] py-2.5 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-50"
+            onClick={() => void startOauth('discord')}
+            className="flex w-full items-center justify-center gap-2.5 rounded-xl bg-[#5865F2] py-2.5 text-sm font-semibold text-white transition hover:brightness-110 disabled:opacity-50"
           >
-            <User className="h-4 w-4" />
-            <span>{busy ? 'Requesting code...' : 'Sign in with Microsoft'}</span>
+            <MessageCircle className="h-4 w-4" />
+            <span>Continue with Discord</span>
           </button>
-          <div className="flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
+
+          <button
+            disabled={busy}
+            onClick={() => void startOauth('google')}
+            className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-white/15 bg-white py-2.5 text-sm font-semibold text-[#0A0B0F] transition hover:bg-zinc-200 disabled:opacity-50"
+          >
+            <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="#4285F4"
+                d="M23.5 12.27c0-.82-.07-1.64-.22-2.43H12v4.6h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.56-5.17 3.56-8.79Z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 24c3.24 0 5.95-1.07 7.94-2.9l-3.88-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.27v3.1A12 12 0 0 0 12 24Z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.28 14.3a7.2 7.2 0 0 1 0-4.6V6.6H1.27a12 12 0 0 0 0 10.8l4.01-3.1Z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.6l4.01 3.1C6.23 6.86 8.88 4.75 12 4.75Z"
+              />
+            </svg>
+            <span>Continue with Google</span>
+          </button>
+
+          <div className="flex items-center gap-2 pt-1 text-[11px] text-[var(--text-muted)]">
             <span className="h-px flex-1 bg-white/10" />
-            <span>Or offline dev profile</span>
+            <span>Or set display name locally</span>
             <span className="h-px flex-1 bg-white/10" />
           </div>
+
           <div className="flex gap-2">
             <input
-              value={offlineName}
-              onChange={(e) => setOfflineName(e.target.value)}
-              placeholder="Username"
-              className="flex-1 rounded-xl border border-[var(--border-subtle)] bg-black/35 px-3 py-2 text-xs text-white"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder="Your handle"
+              className="flex-1 rounded-xl border border-[var(--border-subtle)] bg-black/35 px-3 py-2 text-xs text-white focus:border-[var(--brand-primary)] focus:outline-none"
             />
             <button
-              onClick={() => void signInOffline()}
+              onClick={quickProfile}
               className="rounded-xl bg-white/10 px-4 py-2 text-xs font-medium text-white hover:bg-white/15"
             >
-              Continue
+              Save
             </button>
           </div>
+
+          <p className="pt-1 text-center text-[11px] text-[var(--text-muted)]">
+            Looking to link your Minecraft account?{' '}
+            <button
+              onClick={() => {
+                setAuthModalOpen(false);
+                setView('settings');
+              }}
+              className="text-[var(--brand-primary)] hover:underline"
+            >
+              Open Settings
+            </button>
+          </p>
         </div>
       )}
     </ModalShell>

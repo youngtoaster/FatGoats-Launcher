@@ -5,7 +5,7 @@
   "updatedAt": "2026-12-22T23:45:00Z",
   "publishedBy": "youngtoaster",
   "launcher": {
-    "latestVersion": "1.0.0",
+    "latestVersion": "1.1.0",
     "minSupportedVersion": "1.0.0",
     "releasesUrl": "https://github.com/youngtoaster/FatGoats-Launcher/releases/latest",
     "discordUrl": "https://discord.gg/fUhVgUEU4Q",
@@ -117,6 +117,7 @@
       "description": "The flagship FatGoats Studios Minecraft Forge 1.20.1 experience. Crack supernova booster packs, slab raw cards with fairy grading shows, wield the 3D Relic Staff, and step into the 25x14x21 Grand Duel Arena Stadium.",
       "kind": "minecraft",
       "version": "18.1.0",
+      "githubRepo": "youngtoaster/fatgoats-tcg-forge",
       "accentColor": "#F0A52B",
       "secondaryColor": "#2B7CE9",
       "heroImageUrl": "https://raw.githubusercontent.com/youngtoaster/FatGoats-Launcher/main/public/tcg-showcase.png",

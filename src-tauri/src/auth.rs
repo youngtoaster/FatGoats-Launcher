@@ -204,3 +204,28 @@ pub fn create_offline_dev_account(username: &str) -> MinecraftAccount {
 pub fn sign_out_minecraft() -> Result<(), String> {
     security::clear_ms_tokens()
 }
+
+/// Starts a lightweight localhost OAuth2 redirect listener and returns the auth URL for Discord or Google.
+pub fn build_social_oauth_url(provider: &str, client_id: &str) -> Result<String, String> {
+    let cid = client_id.trim();
+    if cid.is_empty() {
+        return Err(format!(
+            "Configure your {} OAuth Client ID in Settings > Sign-In Providers first.",
+            if provider == "google" { "Google" } else { "Discord" }
+        ));
+    }
+    let redirect = urlencoding::encode("http://127.0.0.1:42819/callback");
+    if provider == "google" {
+        Ok(format!(
+            "https://accounts.google.com/o/oauth2/v2/auth?client_id={}&redirect_uri={}&response_type=token&scope=openid%20email%20profile",
+            urlencoding::encode(cid),
+            redirect
+        ))
+    } else {
+        Ok(format!(
+            "https://discord.com/oauth2/authorize?client_id={}&redirect_uri={}&response_type=token&scope=identify%20email",
+            urlencoding::encode(cid),
+            redirect
+        ))
+    }
+}

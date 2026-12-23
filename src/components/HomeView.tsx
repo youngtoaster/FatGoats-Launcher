@@ -6,6 +6,7 @@ import {
   ExternalLink,
   MessageCircle,
   Play,
+  ShieldCheck,
   Wrench,
 } from 'lucide-react';
 import { useLauncherStore } from '../store/useLauncherStore';
@@ -14,7 +15,14 @@ import { openExternalUrl } from '../lib/tauri';
 import { DISCORD_URL } from '../data/fallbackManifest';
 
 export const HomeView: React.FC = () => {
-  const { getActiveManifest, setView, playtime } = useLauncherStore();
+  const {
+    getActiveManifest,
+    setView,
+    playtime,
+    isAdminUnlocked,
+    installedStates,
+    appUpdates,
+  } = useLauncherStore();
   const manifest = getActiveManifest();
   const [slide, setSlide] = useState(0);
   const [, setTick] = useState(0);
@@ -48,6 +56,23 @@ export const HomeView: React.FC = () => {
           <div className="flex items-center gap-3 rounded-2xl border border-amber-500/35 bg-amber-500/12 px-5 py-3 text-sm text-amber-200">
             <Wrench className="h-4 w-4 shrink-0" />
             <span>{manifest.maintenance.message || 'FatGoats servers are under scheduled maintenance.'}</span>
+          </div>
+        )}
+
+        {/* Admin Quick Access Bar (only visible after logging in at bottom of Settings) */}
+        {isAdminUnlocked && (
+          <div className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl border-[var(--brand-primary)]/35 bg-[var(--brand-primary)]/10 px-5 py-3">
+            <div className="flex items-center gap-2.5 text-sm font-medium text-white">
+              <ShieldCheck className="h-4 w-4 text-[var(--brand-primary)]" />
+              <span>Admin access enabled</span>
+            </div>
+            <button
+              onClick={() => setView('admin')}
+              className="flex items-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 py-1.5 text-xs font-bold text-[#0A0B0F] transition hover:brightness-110"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>Open Admin Studio</span>
+            </button>
           </div>
         )}
 
@@ -242,10 +267,26 @@ export const HomeView: React.FC = () => {
                     <span>
                       {pack.kind === 'minecraft' && pack.minecraft
                         ? `${pack.minecraft.loader} ${pack.minecraft.mcVersion}`
-                        : 'Standalone PC'}
+                        : pack.kind === 'app'
+                          ? 'Desktop App'
+                          : 'PC Game'}
                     </span>
-                    <span>
-                      {rec?.lastPlayed ? formatRelativeDate(rec.lastPlayed) : 'Not launched yet'}
+                    <span
+                      className={
+                        appUpdates[pack.id]?.updateAvailable
+                          ? 'font-medium text-emerald-300'
+                          : installedStates[pack.id]
+                            ? 'text-white/80'
+                            : 'text-[var(--brand-primary)]'
+                      }
+                    >
+                      {appUpdates[pack.id]?.updateAvailable
+                        ? `Update v${appUpdates[pack.id].latestVersion}`
+                        : installedStates[pack.id]
+                          ? rec?.lastPlayed
+                            ? formatRelativeDate(rec.lastPlayed)
+                            : 'Installed'
+                          : 'Install'}
                     </span>
                   </div>
                 </button>

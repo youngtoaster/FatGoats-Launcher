@@ -127,6 +127,7 @@ export const FALLBACK_MANIFEST: LauncherManifest = {
         'The flagship FatGoats Studios Minecraft Forge 1.20.1 experience. Crack supernova booster packs, slab raw cards with fairy grading shows, wield the 3D Relic Staff, and step into the 25x14x21 Grand Duel Arena Stadium.',
       kind: 'minecraft',
       version: '18.1.0',
+      githubRepo: 'youngtoaster/fatgoats-tcg-forge',
       accentColor: '#F0A52B',
       secondaryColor: '#2B7CE9',
       heroImageUrl: '/tcg-showcase.png',

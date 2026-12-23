@@ -107,18 +107,22 @@ export interface ManifestFile {
   description?: string;
 }
 
+export type PackKind = 'minecraft' | 'game' | 'app' | 'generic';
+
 export interface PackEntry {
   id: string;
   name: string;
   tagline: string;
   description: string;
-  kind: 'minecraft' | 'generic';
+  kind: PackKind;
   version: string;
+  githubRepo?: string;
   accentColor: string;
   secondaryColor?: string;
   heroImageUrl?: string;
   heroVideoUrl?: string;
   iconUrl?: string;
+  logoUrl?: string;
   sortOrder: number;
   hidden: boolean;
   featured?: boolean;
@@ -165,6 +169,8 @@ export interface LauncherSettings {
   packChannels: Record<string, ReleaseChannel>;
   optionalModsEnabled: Record<string, string[]>;
   microsoftClientId: string;
+  discordClientId: string;
+  googleClientId: string;
 }
 
 export interface SystemSpecs {
@@ -323,4 +329,80 @@ export interface LaunchProfile {
   extraArgs: string;
   launchMode: LaunchMode;
   ramOverrideMb?: number;
+}
+
+export interface InstalledPackState {
+  packId: string;
+  version: string;
+  installedAt: string;
+  githubTag: string;
+  fileCount: number;
+}
+
+export interface AppUpdateStatus {
+  packId: string;
+  installed: boolean;
+  installedVersion: string;
+  latestVersion: string;
+  updateAvailable: boolean;
+  source: 'manifest' | 'github' | 'up-to-date';
+  releaseNotes: string;
+}
+
+export interface GitHubReleaseItem {
+  tagName: string;
+  name: string;
+  body: string;
+  publishedAt: string;
+  htmlUrl: string;
+  prerelease: boolean;
+}
+
+export interface GitHubIssueItem {
+  number: number;
+  title: string;
+  state: string;
+  labels: string[];
+  author: string;
+  createdAt: string;
+  htmlUrl: string;
+  comments: number;
+}
+
+export interface GitHubRepoDetails {
+  slug: string;
+  name: string;
+  description: string;
+  htmlUrl: string;
+  iconUrl: string;
+  heroImageUrl: string;
+  latestVersion: string;
+  latestTag: string;
+  changelog: string;
+  suggestedKind: PackKind;
+  files: ManifestFile[];
+  detectedExecutable: string;
+  releases: GitHubReleaseItem[];
+  issues: GitHubIssueItem[];
+}
+
+export interface GitHubRepoActivity {
+  repoSlug: string;
+  releases: GitHubReleaseItem[];
+  issues: GitHubIssueItem[];
+  openBugsCount: number;
+}
+
+export interface LoaderVersionsResult {
+  loader: string;
+  mcVersion: string;
+  versions: string[];
+}
+
+export interface SocialAccount {
+  provider: 'discord' | 'google';
+  id: string;
+  displayName: string;
+  email: string;
+  avatarUrl: string;
 }

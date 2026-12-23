@@ -35,6 +35,8 @@ export default function App() {
     dismissToast,
     customGames,
     pushToast,
+    refreshInstalledAndUpdates,
+    isAdminUnlocked,
   } = useLauncherStore();
 
   const theme = getActiveTheme();
@@ -54,6 +56,7 @@ export default function App() {
       const s = await launcherApi.loadSettings();
       await updateSettings(s);
       await Promise.all([loadManifest(s.globalChannel), loadSystemSpecs()]);
+      await refreshInstalledAndUpdates();
 
       if (s.autoCheckUpdates) {
         try {
@@ -95,7 +98,7 @@ export default function App() {
           {view === 'home' && <HomeView />}
           {view === 'pack' && selectedPack && <PackDetailView pack={selectedPack} />}
           {view === 'events' && <EventsCalendarView />}
-          {view === 'admin' && <AdminStudioView />}
+          {view === 'admin' && (isAdminUnlocked ? <AdminStudioView /> : <SettingsView />)}
           {view === 'settings' && <SettingsView />}
           {view === 'custom-game' && selectedCustomGame && (
             <CustomGameView game={selectedCustomGame} />

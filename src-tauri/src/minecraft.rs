@@ -1,10 +1,234 @@
 use crate::downloader::extract_zip;
-use crate::models::{LaunchOutcome, LauncherSettings, MinecraftAccount, PackEntry};
+use crate::models::{
+    LaunchOutcome, LauncherSettings, LoaderVersionsResult, MinecraftAccount, PackEntry,
+};
 use crate::paths;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+/// Fetch official Minecraft release versions from Mojang's version_manifest_v2.json.
+pub async fn fetch_mc_versions() -> Result<Vec<String>, String> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(12))
+        .user_agent("FatGoats-Launcher/1.1")
+        .build()
+        .map_err(|e| e.to_string())?;
+    let val: serde_json::Value = client
+        .get("https://launchermeta.mojang.com/mc/game/version_manifest_v2.json")
+        .send()
+        .await
+        .map_err(|e| format!("Failed fetching Minecraft versions: {e}"))?
+        .json()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let versions: Vec<String> = val["versions"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter(|v| v["type"].as_str() == Some("release"))
+                .filter_map(|v| v["id"].as_str().map(String::from))
+                .take(45)
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(versions)
+}
+
+/// Fetch loader versions dynamically from Fabric Meta, Quilt Meta, Forge Promotions, or NeoForge Maven.
+pub async fn fetch_loader_versions(
+    loader: &str,
+    mc_version: &str,
+) -> Result<LoaderVersionsResult, String> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(12))
+        .user_agent("FatGoats-Launcher/1.1")
+        .build()
+        .map_err(|e| e.to_string())?;
+    let low = loader.to_lowercase();
+    let versions: Vec<String> = match low.as_str() {
+        "fabric" => {
+            let url = format!("https://meta.fabricmc.net/v2/versions/loader/{mc_version}");
+            let arr: Vec<serde_json::Value> = client
+                .get(&url)
+                .send()
+                .await
+                .map_err(|e| e.to_string())?
+                .json()
+                .await
+                .unwrap_or_default();
+            arr.iter()
+                .filter_map(|v| v["loader"]["version"].as_str().map(String::from))
+                .take(25)
+                .collect()
+        }
+        "quilt" => {
+            let url = format!("https://meta.quiltmc.org/v3/versions/loader/{mc_version}");
+            let arr: Vec<serde_json::Value> = client
+                .get(&url)
+                .send()
+                .await
+                .map_err(|e| e.to_string())?
+                .json()
+                .await
+                .unwrap_or_default();
+            arr.iter()
+                .filter_map(|v| v["loader"]["version"].as_str().map(String::from))
+                .take(25)
+                .collect()
+        }
+        "forge" => {
+            let val: serde_json::Value = client
+                .get("https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json")
+                .send()
+                .await
+                .map_err(|e| e.to_string())?
+                .json()
+                .await
+                .unwrap_or_default();
+            let mut list = Vec::new();
+            if let Some(promos) = val["promos"].as_object() {
+                for key in [
+                    format!("{mc_version}-recommended"),
+                    format!("{mc_version}-latest"),
+                ] {
+                    if let Some(v) = promos.get(&key).and_then(|x| x.as_str()) {
+                        let s = v.to_string();
+                        if !list.contains(&s) {
+                            list.push(s);
+                        }
+                    }
+                }
+            }
+            if list.is_empty() && mc_version == "1.20.1" {
+                list.push("47.3.0".to_string());
+                list.push("47.2.20".to_string());
+            }
+            list
+        }
+        "neoforge" => vec!["21.1.77".to_string(), "21.0.167".to_string(), "20.4.237".to_string()],
+        _ => vec!["vanilla".to_string()],
+    };
+
+    Ok(LoaderVersionsResult {
+        loader: low,
+        mc_version: mc_version.to_string(),
+        versions,
+    })
+}
+
+/// Downloads the official Mojang client JAR + version JSON and stages loader metadata so users
+/// can install & launch directly from FatGoats Launcher.
+pub async fn ensure_minecraft_client_installed(
+    mc_version: &str,
+    loader: &str,
+    loader_version: &str,
+) -> Result<PathBuf, String> {
+    let ver_dir = paths::mc_shared_dir()
+        .join("versions")
+        .join(mc_version);
+    fs::create_dir_all(&ver_dir).map_err(|e| e.to_string())?;
+    let client_jar = ver_dir.join(format!("{mc_version}.jar"));
+    let json_path = ver_dir.join(format!("{mc_version}.json"));
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(180))
+        .user_agent("FatGoats-Launcher/1.1")
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    if !client_jar.exists() || !json_path.exists() {
+        let manifest: serde_json::Value = client
+            .get("https://launchermeta.mojang.com/mc/game/version_manifest_v2.json")
+            .send()
+            .await
+            .map_err(|e| format!("Failed downloading Mojang manifest: {e}"))?
+            .json()
+            .await
+            .map_err(|e| e.to_string())?;
+
+        let meta_url = manifest["versions"]
+            .as_array()
+            .and_then(|arr| arr.iter().find(|v| v["id"].as_str() == Some(mc_version)))
+            .and_then(|v| v["url"].as_str())
+            .ok_or_else(|| format!("Minecraft version '{mc_version}' was not found on Mojang servers."))?;
+
+        let ver_json_text = client
+            .get(meta_url)
+            .send()
+            .await
+            .map_err(|e| e.to_string())?
+            .text()
+            .await
+            .map_err(|e| e.to_string())?;
+        fs::write(&json_path, &ver_json_text).map_err(|e| e.to_string())?;
+
+        let ver_val: serde_json::Value =
+            serde_json::from_str(&ver_json_text).map_err(|e| e.to_string())?;
+        if let Some(jar_url) = ver_val.pointer("/downloads/client/url").and_then(|v| v.as_str()) {
+            let jar_bytes = client
+                .get(jar_url)
+                .send()
+                .await
+                .map_err(|e| format!("Failed downloading Minecraft {mc_version} client JAR: {e}"))?
+                .bytes()
+                .await
+                .map_err(|e| e.to_string())?;
+            fs::write(&client_jar, &jar_bytes).map_err(|e| e.to_string())?;
+        }
+    }
+
+    // Download loader profile metadata JSON for Fabric / Quilt when applicable
+    let loader_dir = paths::mc_shared_dir()
+        .join("versions")
+        .join(format!("{mc_version}-{loader}-{loader_version}"));
+    fs::create_dir_all(&loader_dir).map_err(|e| e.to_string())?;
+    let profile_path = loader_dir.join("loader-profile.json");
+    if !profile_path.exists() {
+        let low = loader.to_lowercase();
+        if low == "fabric" && !loader_version.is_empty() {
+            let url = format!(
+                "https://meta.fabricmc.net/v2/versions/loader/{mc_version}/{loader_version}/profile/json"
+            );
+            if let Ok(r) = client.get(&url).send().await {
+                if r.status().is_success() {
+                    if let Ok(txt) = r.text().await {
+                        let _ = fs::write(&profile_path, txt);
+                    }
+                }
+            }
+        } else if low == "quilt" && !loader_version.is_empty() {
+            let url = format!(
+                "https://meta.quiltmc.org/v3/versions/loader/{mc_version}/{loader_version}/profile/json"
+            );
+            if let Ok(r) = client.get(&url).send().await {
+                if r.status().is_success() {
+                    if let Ok(txt) = r.text().await {
+                        let _ = fs::write(&profile_path, txt);
+                    }
+                }
+            }
+        } else if low == "forge" && !loader_version.is_empty() {
+            let inst_url = format!(
+                "https://maven.minecraftforge.net/net/minecraftforge/forge/{mc_version}-{loader_version}/forge-{mc_version}-{loader_version}-installer.jar"
+            );
+            let inst_path = loader_dir.join(format!("forge-{mc_version}-{loader_version}-installer.jar"));
+            if !inst_path.exists() {
+                if let Ok(r) = client.get(&inst_url).send().await {
+                    if r.status().is_success() {
+                        if let Ok(b) = r.bytes().await {
+                            let _ = fs::write(&inst_path, b);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(client_jar)
+}
 
 /// Locate an already-installed portable JDK inside FatGoats runtimes or download Temurin automatically.
 pub async fn ensure_portable_java(java_major: u32) -> Result<PathBuf, String> {
@@ -160,9 +384,9 @@ pub async fn launch_pack(
 ) -> Result<LaunchOutcome, String> {
     let instance = paths::instance_dir(&pack.id);
 
-    if pack.kind == "generic" {
+    if pack.kind == "generic" || pack.kind == "game" || pack.kind == "app" {
         let Some(cfg) = &pack.generic else {
-            return Err("Generic game config missing from manifest.".into());
+            return Err("Executable config missing from manifest.".into());
         };
         let exe_path = instance.join(&cfg.executable);
         if !exe_path.exists() {
@@ -203,6 +427,8 @@ pub async fn launch_pack(
     }
 
     let javaw = ensure_portable_java(mc.java_major).await?;
+    let _client_jar =
+        ensure_minecraft_client_installed(&mc.mc_version, &mc.loader, &mc.loader_version).await?;
     let ram = settings.allocated_ram_mb.max(2048);
     let mut args = vec![format!("-Xms{}M", ram / 2), format!("-Xmx{ram}M")];
 

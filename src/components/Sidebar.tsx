@@ -25,6 +25,8 @@ export const Sidebar: React.FC = () => {
     customGames,
     setImportModalOpen,
     settings,
+    isAdminUnlocked,
+    appUpdates,
   } = useLauncherStore();
 
   const manifest = getActiveManifest();
@@ -96,6 +98,12 @@ export const Sidebar: React.FC = () => {
                   <Wrench className="h-2.5 w-2.5" />
                 </span>
               )}
+              {!pack.maintenance.enabled && appUpdates[pack.id]?.updateAvailable && (
+                <span
+                  className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-[#0A0B0F] bg-emerald-400"
+                  title={`Update v${appUpdates[pack.id].latestVersion} available`}
+                />
+              )}
             </button>
           );
         })}
@@ -147,14 +155,16 @@ export const Sidebar: React.FC = () => {
           <MessageCircle className="h-5 w-5" />
         </button>
 
-        <RailButton
-          active={view === 'admin'}
-          label="Admin Studio"
-          onMouseEnter={hover}
-          onClick={() => setView('admin')}
-        >
-          <ShieldCheck className="h-5 w-5" />
-        </RailButton>
+        {isAdminUnlocked && (
+          <RailButton
+            active={view === 'admin'}
+            label="Admin Studio"
+            onMouseEnter={hover}
+            onClick={() => setView('admin')}
+          >
+            <ShieldCheck className="h-5 w-5" />
+          </RailButton>
+        )}
 
         <RailButton
           active={view === 'settings'}

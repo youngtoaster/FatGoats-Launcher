@@ -1,6 +1,7 @@
 use crate::manifest;
-use crate::models::{DownloadProgress, PackEntry};
+use crate::models::{AppUpdateStatus, DownloadProgress, InstalledPackState, PackEntry};
 use crate::paths;
+use crate::github_sync;
 use futures_util::StreamExt;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
@@ -9,6 +10,85 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
+
+fn installed_state_path(pack_id: &str) -> std::path::PathBuf {
+    paths::instance_dir(pack_id).join(".fatgoats-installed.json")
+}
+
+pub fn save_installed_state(pack: &PackEntry, file_count: usize) -> Result<(), String> {
+    let state = InstalledPackState {
+        pack_id: pack.id.clone(),
+        version: pack.version.clone(),
+        installed_at: chrono::Utc::now().to_rfc3339(),
+        github_tag: format!("v{}", pack.version),
+        file_count,
+    };
+    let json = serde_json::to_string_pretty(&state).map_err(|e| e.to_string())?;
+    fs::write(installed_state_path(&pack.id), json).map_err(|e| e.to_string())
+}
+
+pub fn get_installed_state(pack_id: &str) -> Option<InstalledPackState> {
+    fs::read_to_string(installed_state_path(pack_id))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+}
+
+pub fn list_all_installed_states(pack_ids: &[String]) -> Vec<InstalledPackState> {
+    pack_ids
+        .iter()
+        .filter_map(|id| get_installed_state(id))
+        .collect()
+}
+
+/// Checks every pack/game/app against local installed state, manifest version, and optional GitHub repo.
+pub async fn check_all_pack_updates(packs: &[PackEntry]) -> Vec<AppUpdateStatus> {
+    let mut results = Vec::with_capacity(packs.len());
+    for pack in packs {
+        let inst = get_installed_state(&pack.id);
+        let installed = inst.is_some();
+        let installed_ver = inst
+            .as_ref()
+            .map(|s| s.version.clone())
+            .unwrap_or_default();
+        let mut latest_ver = pack.version.clone();
+        let mut source = "manifest".to_string();
+        let mut release_notes = pack.changelog.clone();
+
+        if !pack.github_repo.trim().is_empty() {
+            if let Ok(act) = github_sync::fetch_repo_activity(&pack.github_repo).await {
+                if let Some(first) = act.releases.first() {
+                    let gh_ver = first
+                        .tag_name
+                        .trim_start_matches('v')
+                        .trim_start_matches('V')
+                        .to_string();
+                    if !gh_ver.is_empty() && gh_ver != installed_ver {
+                        latest_ver = gh_ver;
+                        source = "github".to_string();
+                        if !first.body.is_empty() {
+                            release_notes = first.body.clone();
+                        }
+                    }
+                }
+            }
+        }
+
+        let update_available = installed && installed_ver != latest_ver;
+        if installed && !update_available {
+            source = "up-to-date".to_string();
+        }
+        results.push(AppUpdateStatus {
+            pack_id: pack.id.clone(),
+            installed,
+            installed_version: installed_ver,
+            latest_version: latest_ver,
+            update_available,
+            source,
+            release_notes,
+        });
+    }
+    results
+}
 
 #[derive(Clone)]
 pub struct DownloadController {
@@ -115,6 +195,7 @@ pub async fn sync_pack_delta(
             .map(|f| manifest::normalize_rel_path(&f.path))
             .collect();
         let _ = manifest::save_tracked_files(&pack.id, &tracked);
+        let _ = save_installed_state(pack, tracked.len());
 
         emit_progress(
             app,
@@ -333,6 +414,7 @@ pub async fn sync_pack_delta(
         .map(|f| manifest::normalize_rel_path(&f.path))
         .collect();
     let _ = manifest::save_tracked_files(&pack.id, &tracked);
+    let _ = save_installed_state(pack, tracked.len());
 
     let elapsed_secs = start_instant.elapsed().as_secs_f64().max(0.1);
     let summary = format!(

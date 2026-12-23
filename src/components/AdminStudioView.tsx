@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ArrowUp,
   ArrowDown,
+  ArrowUp,
+  Download,
   Eye,
   EyeOff,
+  GitBranch,
   History,
+  Image as ImageIcon,
   Lock,
   LogOut,
   Plus,
@@ -16,8 +19,10 @@ import {
 } from 'lucide-react';
 import type {
   LauncherManifest,
+  LoaderType,
   ManifestFile,
   PackEntry,
+  PackKind,
   ReleaseChannel,
   SeasonalTheme,
 } from '../types/manifest';
@@ -34,9 +39,11 @@ export const AdminStudioView: React.FC = () => {
     setPreviewMode,
     adminSession,
     setAdminSession,
+    setAdminUnlocked,
     setView,
     pushToast,
     loadManifest,
+    refreshInstalledAndUpdates,
   } = useLauncherStore();
 
   const [tokenInput, setTokenInput] = useState('');
@@ -47,8 +54,26 @@ export const AdminStudioView: React.FC = () => {
   const [commitNote, setCommitNote] = useState('');
   const [dragOver, setDragOver] = useState(false);
 
+  // GitHub Auto-Pull state
+  const [githubPullUrl, setGithubPullUrl] = useState('');
+  const [pullingRepo, setPullingRepo] = useState(false);
+
+  // Minecraft live version pickers
+  const [mcVersions, setMcVersions] = useState<string[]>([
+    '1.21.4',
+    '1.21.1',
+    '1.20.6',
+    '1.20.4',
+    '1.20.1',
+    '1.19.4',
+    '1.19.2',
+  ]);
+  const [loaderVersions, setLoaderVersions] = useState<string[]>([]);
+  const [installingMc, setInstallingMc] = useState(false);
+
   const draft: LauncherManifest = draftManifest ?? structuredClone(manifest);
   const isOwner = adminSession?.role === 'owner';
+  const activePack = draft.packs[editingPackIdx];
 
   useEffect(() => {
     if (!draftManifest) {
@@ -62,7 +87,24 @@ export const AdminStudioView: React.FC = () => {
         })
         .catch(() => {});
     }
+    void launcherApi
+      .fetchMcVersions()
+      .then((vers) => {
+        if (vers.length > 0) setMcVersions(vers);
+      })
+      .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!activePack) return;
+    setGithubPullUrl(activePack.githubRepo || '');
+    if (activePack.kind === 'minecraft' && activePack.minecraft) {
+      void launcherApi
+        .fetchLoaderVersions(activePack.minecraft.loader, activePack.minecraft.mcVersion)
+        .then((res) => setLoaderVersions(res.versions))
+        .catch(() => setLoaderVersions([]));
+    }
+  }, [editingPackIdx, activePack?.minecraft?.loader, activePack?.minecraft?.mcVersion]);
 
   const updateDraft = (fn: (m: LauncherManifest) => void) => {
     const clone = structuredClone(draft);
@@ -70,7 +112,7 @@ export const AdminStudioView: React.FC = () => {
     setDraftManifest(clone);
   };
 
-  const login = async () => {
+  const loginGitHub = async () => {
     if (!tokenInput.trim()) return;
     setLoggingIn(true);
     try {
@@ -78,39 +120,47 @@ export const AdminStudioView: React.FC = () => {
       setAdminSession(session);
       setTokenInput('');
       if (session.authenticated) {
-        pushToast(`Signed in as ${session.githubUsername}`, 'success', `Role: ${session.role}`);
+        pushToast(`GitHub sync ready: ${session.githubUsername}`, 'success', `Role: ${session.role}`);
       } else {
-        pushToast('Read-only access', 'warning', 'This GitHub account is not listed as an Owner or Pack Editor.');
+        pushToast('Read-only token', 'warning', 'Not listed as an Owner or Pack Editor.');
       }
     } catch (e) {
-      pushToast('Admin sign-in failed', 'error', String(e));
+      pushToast('GitHub verification failed', 'error', String(e));
     } finally {
       setLoggingIn(false);
     }
   };
 
-  const logout = async () => {
+  const logoutGitHub = async () => {
     await launcherApi.adminLogout();
     setAdminSession(null);
-    pushToast('Signed out', 'info', 'Admin token removed from Windows Credential Manager.');
+    pushToast('GitHub token cleared', 'info');
   };
 
-  const addPack = () => {
-    const id = `pack-${Date.now().toString(36)}`;
+  const addEntry = (kind: PackKind) => {
+    const id = `${kind}-${Date.now().toString(36)}`;
     const newPack: PackEntry = {
       id,
-      name: 'New Modpack',
-      tagline: 'Describe this pack in one crisp sentence.',
-      description: 'Full description shown on the pack overview tab.',
-      kind: 'minecraft',
+      name:
+        kind === 'minecraft'
+          ? 'New Minecraft Modpack'
+          : kind === 'app'
+            ? 'New Desktop App'
+            : 'New PC Game',
+      tagline: 'Describe this release in one crisp sentence.',
+      description: 'Full description shown on the Overview tab.',
+      kind,
       version: '1.0.0',
-      accentColor: '#F0A52B',
+      githubRepo: '',
+      accentColor: kind === 'minecraft' ? '#F0A52B' : kind === 'app' ? '#38BDF8' : '#10B981',
       secondaryColor: '#2B7CE9',
       iconUrl: '/fatgoats-icon.png',
+      logoUrl: '',
+      heroImageUrl: '',
       sortOrder: draft.packs.length + 1,
       hidden: false,
       supportsBeta: true,
-      defaultLaunchMode: 'main-menu',
+      defaultLaunchMode: kind === 'minecraft' ? 'auto-join' : 'main-menu',
       maintenance: { enabled: false, message: '' },
       recommendedSpecs: {
         minRamMb: 4096,
@@ -118,14 +168,25 @@ export const AdminStudioView: React.FC = () => {
         diskSpaceMb: 2000,
         cpuHint: 'Quad-core 3.0 GHz+',
       },
-      minecraft: {
-        mcVersion: '1.20.1',
-        loader: 'forge',
-        loaderVersion: '47.3.0',
-        javaMajor: 17,
-        serverAddress: 'mc.fatgoats.xyz',
-        serverPort: 25565,
-      },
+      minecraft:
+        kind === 'minecraft'
+          ? {
+              mcVersion: '1.20.1',
+              loader: 'forge',
+              loaderVersion: '47.3.0',
+              javaMajor: 17,
+              serverAddress: 'mc.fatgoats.xyz',
+              serverPort: 25565,
+            }
+          : undefined,
+      generic:
+        kind !== 'minecraft'
+          ? {
+              executable: 'App.exe',
+              args: [],
+              archiveFormat: 'zip',
+            }
+          : undefined,
       files: [],
       changelog: '',
     };
@@ -133,6 +194,73 @@ export const AdminStudioView: React.FC = () => {
       m.packs.push(newPack);
     });
     setEditingPackIdx(draft.packs.length);
+  };
+
+  const handleAutoPull = async () => {
+    if (!githubPullUrl.trim() || !activePack) return;
+    setPullingRepo(true);
+    try {
+      const data = await launcherApi.githubAutoPull(githubPullUrl.trim());
+      updateDraft((m) => {
+        const p = m.packs[editingPackIdx];
+        p.githubRepo = data.slug;
+        p.name = data.name || p.name;
+        if (data.description) {
+          p.description = data.description;
+          p.tagline = data.description.slice(0, 120);
+        }
+        p.version = data.latestVersion || p.version;
+        if (data.iconUrl && !p.iconUrl?.startsWith('https://raw.githubusercontent.com/youngtoaster/FatGoats-Launcher')) {
+          p.iconUrl = data.iconUrl;
+        }
+        if (data.heroImageUrl) p.heroImageUrl = data.heroImageUrl;
+        if (data.changelog) p.changelog = data.changelog;
+        if (data.files.length > 0) p.files = data.files;
+        if (data.detectedExecutable && p.kind !== 'minecraft') {
+          p.generic = {
+            executable: data.detectedExecutable,
+            args: p.generic?.args ?? [],
+            archiveFormat: 'zip',
+          };
+        }
+      });
+      pushToast(
+        `Auto-pulled ${data.slug}`,
+        'success',
+        `Loaded v${data.latestVersion} · ${data.files.length} file(s), ${data.releases.length} release(s), ${data.issues.length} issue(s).`
+      );
+    } catch (e) {
+      pushToast('GitHub pull failed', 'error', String(e));
+    } finally {
+      setPullingRepo(false);
+    }
+  };
+
+  const uploadCustomImage = async (field: 'iconUrl' | 'heroImageUrl' | 'logoUrl') => {
+    if (!activePack) return;
+    const localPath = await pickLocalFile([
+      { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'] },
+    ]);
+    if (!localPath) return;
+    try {
+      const name = localPath.split(/[\\/]/).pop() || 'image.png';
+      const repoRel = `packs/${activePack.id}/art/${field}-${name}`;
+      if (!adminSession?.authenticated) {
+        pushToast('Sign in with GitHub token first', 'warning', 'A scoped GitHub token is required to upload art to the repo.');
+        return;
+      }
+      const url = await launcherApi.adminUploadAsset(
+        localPath,
+        repoRel,
+        `chore(art): upload ${field} for ${activePack.id}`
+      );
+      updateDraft((m) => {
+        m.packs[editingPackIdx][field] = url;
+      });
+      pushToast('Image uploaded', 'success', name);
+    } catch (e) {
+      pushToast('Upload failed', 'error', String(e));
+    }
   };
 
   const movePack = (idx: number, dir: -1 | 1) => {
@@ -149,10 +277,9 @@ export const AdminStudioView: React.FC = () => {
   };
 
   const stageAndHashFile = async () => {
-    const selected = draft.packs[editingPackIdx];
-    if (!selected) return;
+    if (!activePack) return;
     const localPath = await pickLocalFile([
-      { name: 'Mods, Archives & Assets', extensions: ['jar', 'zip', 'exe', 'png', 'jpg', 'toml'] },
+      { name: 'Mods, Archives & Assets', extensions: ['jar', 'zip', 'exe', 'msi', 'png', 'jpg', 'toml'] },
     ]);
     if (!localPath) return;
 
@@ -160,16 +287,16 @@ export const AdminStudioView: React.FC = () => {
       const [hash, size] = await launcherApi.hashLocalFile(localPath);
       const name = localPath.split(/[\\/]/).pop() || 'file.bin';
       const isMod = name.endsWith('.jar');
-      const isExe = name.endsWith('.exe');
+      const isExe = name.endsWith('.exe') || name.endsWith('.msi');
       const isZip = name.endsWith('.zip');
-      const repoRel = `packs/${selected.id}/${isMod ? 'mods/' : ''}${name}`;
+      const repoRel = `packs/${activePack.id}/${isMod ? 'mods/' : ''}${name}`;
 
       let url = `https://raw.githubusercontent.com/youngtoaster/FatGoats-Launcher/main/${repoRel}`;
       if (adminSession?.authenticated) {
         url = await launcherApi.adminUploadAsset(
           localPath,
           repoRel,
-          `chore(assets): upload ${name} for ${selected.id}`
+          `chore(assets): upload ${name} for ${activePack.id}`
         );
       }
 
@@ -192,9 +319,27 @@ export const AdminStudioView: React.FC = () => {
     }
   };
 
+  const testDownloadMc = async () => {
+    if (!activePack?.minecraft) return;
+    setInstallingMc(true);
+    try {
+      const msg = await launcherApi.installMcRuntime(
+        activePack.minecraft.mcVersion,
+        activePack.minecraft.loader,
+        activePack.minecraft.loaderVersion,
+        activePack.minecraft.javaMajor
+      );
+      pushToast('Minecraft runtime ready', 'success', msg);
+    } catch (e) {
+      pushToast('Runtime download failed', 'error', String(e));
+    } finally {
+      setInstallingMc(false);
+    }
+  };
+
   const publish = async () => {
     if (!adminSession?.authenticated) {
-      pushToast('Admin sign-in required', 'warning', 'Sign in with a GitHub Owner or Pack Editor token first.');
+      pushToast('GitHub token required', 'warning', 'Enter your scoped GitHub token below to push live updates to all devices.');
       return;
     }
     setPublishing(true);
@@ -224,8 +369,8 @@ export const AdminStudioView: React.FC = () => {
       );
       setDraftManifest(next);
       setCommitNote('');
-      await loadManifest(channel);
-      pushToast('Published changes', 'success', msg);
+      await Promise.all([loadManifest(channel), refreshInstalledAndUpdates()]);
+      pushToast('Published to GitHub!', 'success', `${msg} Other devices will auto-update on startup.`);
     } catch (e) {
       pushToast('Publish failed', 'error', String(e));
     } finally {
@@ -237,13 +382,12 @@ export const AdminStudioView: React.FC = () => {
     try {
       const snap = await launcherApi.adminFetchSnapshot(snapshotPath);
       setDraftManifest(snap);
-      pushToast(`Loaded snapshot v${version}`, 'info', 'Review the diff and click Publish changes to roll back.');
+      pushToast(`Loaded snapshot v${version}`, 'info', 'Review and click Publish Changes to roll back.');
     } catch (e) {
       pushToast('Could not fetch snapshot', 'error', String(e));
     }
   };
 
-  const activePack = draft.packs[editingPackIdx];
   const diffPreview = buildChangelogDiff(manifest, draft);
 
   return (
@@ -258,7 +402,7 @@ export const AdminStudioView: React.FC = () => {
             <div>
               <h1 className="font-display text-2xl font-bold text-white">Admin Studio</h1>
               <p className="text-xs text-[var(--text-secondary)]">
-                Two-way GitHub manifest editor with Dry-Run Preview, diff notes, and instant rollback.
+                Add Games, Apps, or Minecraft Modpacks — auto-syncs to GitHub so every device updates on launch.
               </p>
             </div>
           </div>
@@ -290,40 +434,47 @@ export const AdminStudioView: React.FC = () => {
             >
               {publishing ? 'Publishing...' : 'Publish Changes'}
             </button>
+            <button
+              onClick={() => {
+                setAdminUnlocked(false);
+                setView('home');
+              }}
+              className="rounded-xl border border-white/10 px-3 py-2 text-xs text-[var(--text-secondary)] hover:text-white"
+              title="Lock Admin Studio"
+            >
+              Lock
+            </button>
           </div>
         </div>
 
-        {/* Secure Credential Manager Login */}
+        {/* GitHub Two-Way Sync Token */}
         {!adminSession?.authenticated ? (
-          <div className="glass-panel rounded-2xl p-6">
+          <div className="glass-panel rounded-2xl p-5">
             <div className="flex items-start gap-3">
-              <Lock className="mt-0.5 h-5 w-5 text-[var(--brand-primary)]" />
+              <Lock className="mt-0.5 h-4 w-4 text-[var(--brand-primary)]" />
               <div className="flex-1">
-                <h2 className="font-display text-base font-semibold text-white">
-                  Sign in with a GitHub Fine-Grained Token
+                <h2 className="font-display text-sm font-semibold text-white">
+                  Connect GitHub Token to Auto-Publish Changes
                 </h2>
-                <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Tokens are never embedded in the `.exe`. Your token is verified against GitHub and saved exclusively inside **Windows Credential Manager** (requires `contents: write` on `youngtoaster/FatGoats-Launcher`).
+                <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                  Saved securely in Windows Credential Manager (never embedded in the `.exe`). Needs `Contents: Read & Write` on `youngtoaster/FatGoats-Launcher`.
                 </p>
-                <div className="mt-4 flex flex-wrap gap-2">
+                <div className="mt-3 flex flex-wrap gap-2">
                   <input
                     type="password"
                     value={tokenInput}
                     onChange={(e) => setTokenInput(e.target.value)}
                     placeholder="github_pat_..."
-                    className="min-w-[260px] flex-1 rounded-xl border border-[var(--border-subtle)] bg-black/40 px-3.5 py-2 font-mono text-xs text-white focus:border-[var(--brand-primary)] focus:outline-none"
+                    className="min-w-[240px] flex-1 rounded-xl border border-[var(--border-subtle)] bg-black/40 px-3.5 py-2 font-mono text-xs text-white focus:border-[var(--brand-primary)] focus:outline-none"
                   />
                   <button
                     disabled={loggingIn || !tokenInput.trim()}
-                    onClick={() => void login()}
+                    onClick={() => void loginGitHub()}
                     className="rounded-xl bg-[var(--brand-primary)] px-4 py-2 text-xs font-semibold text-[#0A0B0F] disabled:opacity-50"
                   >
-                    {loggingIn ? 'Verifying...' : 'Sign in securely'}
+                    {loggingIn ? 'Verifying...' : 'Connect GitHub'}
                   </button>
                 </div>
-                <p className="mt-2 text-[11px] text-[var(--text-muted)]">
-                  You can still edit drafts and use **Preview changes** locally before signing in.
-                </p>
               </div>
             </div>
           </div>
@@ -334,26 +485,29 @@ export const AdminStudioView: React.FC = () => {
                 <img src={adminSession.avatarUrl} alt="" className="h-8 w-8 rounded-full" />
               )}
               <div>
-                <div className="text-sm font-medium text-white">{adminSession.githubUsername}</div>
+                <div className="text-sm font-medium text-white">
+                  GitHub Connected: {adminSession.githubUsername}
+                </div>
                 <div className="text-[11px] capitalize text-[var(--brand-primary)]">
                   {adminSession.role === 'owner' ? 'Owner (Full Access)' : 'Pack Editor'}
                 </div>
               </div>
             </div>
             <button
-              onClick={() => void logout()}
+              onClick={() => void logoutGitHub()}
               className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-3 py-1.5 text-xs text-[var(--text-secondary)] hover:text-white"
             >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>Sign out</span>
+              <LogOut className="h-3.5 w-3.5" /> Disconnect
             </button>
           </div>
         )}
 
-        {/* Global Controls: Theme, Version & Maintenance */}
+        {/* Global Controls */}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <div className="glass-panel rounded-2xl p-4">
-            <label className="text-xs text-[var(--text-muted)]">Seasonal Theme {!isOwner && '(Owner)'}</label>
+            <label className="text-xs text-[var(--text-muted)]">
+              Seasonal Theme {!isOwner && '(Owner)'}
+            </label>
             <select
               value={draft.theme.active}
               onChange={(e) =>
@@ -412,18 +566,34 @@ export const AdminStudioView: React.FC = () => {
           </div>
         </div>
 
-        {/* Pack List & Editor */}
+        {/* Library List & Overhauled Editor */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
           <div className="glass-panel space-y-2 rounded-2xl p-4">
             <div className="mb-2 flex items-center justify-between">
-              <h2 className="font-display text-sm font-semibold text-white">Packs & Games</h2>
+              <h2 className="font-display text-sm font-semibold text-white">Library Catalog</h2>
+            </div>
+            {/* Add Modpack / Game / App buttons */}
+            <div className="mb-3 grid grid-cols-3 gap-1.5">
               <button
-                onClick={addPack}
-                className="flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-xs text-white hover:bg-white/15"
+                onClick={() => addEntry('minecraft')}
+                className="flex items-center justify-center gap-1 rounded-lg bg-[var(--brand-primary)]/15 px-2 py-1.5 text-[11px] font-medium text-[var(--brand-primary)] hover:bg-[var(--brand-primary)]/25"
               >
-                <Plus className="h-3 w-3" /> Add
+                <Plus className="h-3 w-3" /> MC Pack
+              </button>
+              <button
+                onClick={() => addEntry('game')}
+                className="flex items-center justify-center gap-1 rounded-lg bg-emerald-500/15 px-2 py-1.5 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/25"
+              >
+                <Plus className="h-3 w-3" /> Game
+              </button>
+              <button
+                onClick={() => addEntry('app')}
+                className="flex items-center justify-center gap-1 rounded-lg bg-sky-500/15 px-2 py-1.5 text-[11px] font-medium text-sky-300 hover:bg-sky-500/25"
+              >
+                <Plus className="h-3 w-3" /> App
               </button>
             </div>
+
             {draft.packs.map((p, idx) => (
               <div
                 key={p.id}
@@ -436,7 +606,7 @@ export const AdminStudioView: React.FC = () => {
               >
                 <div className="min-w-0">
                   <div className="truncate text-xs font-semibold text-white">{p.name}</div>
-                  <div className="text-[11px] text-[var(--text-muted)]">
+                  <div className="text-[11px] capitalize text-[var(--text-muted)]">
                     v{p.version} · {p.kind}
                   </div>
                 </div>
@@ -467,7 +637,6 @@ export const AdminStudioView: React.FC = () => {
                       });
                     }}
                     className="rounded p-1 text-[var(--text-muted)] hover:bg-white/10 hover:text-white"
-                    title={p.hidden ? 'Show pack' : 'Hide pack'}
                   >
                     {p.hidden ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
                   </button>
@@ -477,7 +646,7 @@ export const AdminStudioView: React.FC = () => {
           </div>
 
           {activePack && (
-            <div className="glass-panel space-y-4 rounded-2xl p-5 lg:col-span-2">
+            <div className="glass-panel space-y-5 rounded-2xl p-5 lg:col-span-2">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-base font-semibold text-white">
                   Editing: {activePack.name}
@@ -491,11 +660,38 @@ export const AdminStudioView: React.FC = () => {
                   }}
                   className="flex items-center gap-1 text-xs text-red-400 hover:text-red-300"
                 >
-                  <Trash2 className="h-3.5 w-3.5" /> Remove pack
+                  <Trash2 className="h-3.5 w-3.5" /> Remove
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {/* GitHub Auto-Pull Bar */}
+              <div className="rounded-2xl border border-[var(--brand-secondary)]/30 bg-[var(--brand-secondary)]/10 p-4">
+                <div className="flex items-center gap-2 text-xs font-semibold text-white">
+                  <GitBranch className="h-4 w-4 text-[var(--brand-secondary)]" />
+                  <span>Auto-Pull from GitHub Repository</span>
+                </div>
+                <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
+                  Paste any GitHub repo URL to auto-fill description, latest release version, assets (with SHA-256), changelog, issues, icon, and hero preview image.
+                </p>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  <input
+                    value={githubPullUrl}
+                    onChange={(e) => setGithubPullUrl(e.target.value)}
+                    placeholder="https://github.com/youngtoaster/fatgoats-tcg-forge"
+                    className="min-w-[240px] flex-1 rounded-xl border border-white/15 bg-black/40 px-3 py-2 font-mono text-xs text-white focus:border-[var(--brand-secondary)] focus:outline-none"
+                  />
+                  <button
+                    disabled={pullingRepo || !githubPullUrl.trim()}
+                    onClick={() => void handleAutoPull()}
+                    className="rounded-xl bg-[var(--brand-secondary)] px-4 py-2 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-50"
+                  >
+                    {pullingRepo ? 'Pulling...' : 'Auto-Pull Data'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Basic Fields */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <Field label="Name">
                   <input
                     value={activePack.name}
@@ -507,6 +703,35 @@ export const AdminStudioView: React.FC = () => {
                     className="input-dark"
                   />
                 </Field>
+                <Field label="Type">
+                  <select
+                    value={activePack.kind}
+                    onChange={(e) =>
+                      updateDraft((m) => {
+                        const k = e.target.value as PackKind;
+                        m.packs[editingPackIdx].kind = k;
+                        if (k === 'minecraft' && !m.packs[editingPackIdx].minecraft) {
+                          m.packs[editingPackIdx].minecraft = {
+                            mcVersion: '1.20.1',
+                            loader: 'forge',
+                            loaderVersion: '47.3.0',
+                            javaMajor: 17,
+                            serverAddress: '',
+                            serverPort: 25565,
+                          };
+                        }
+                        if (k !== 'minecraft' && !m.packs[editingPackIdx].generic) {
+                          m.packs[editingPackIdx].generic = { executable: 'App.exe', args: [] };
+                        }
+                      })
+                    }
+                    className="h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[#141720] px-2.5 text-xs text-white"
+                  >
+                    <option value="minecraft">Minecraft Modpack</option>
+                    <option value="game">PC Game</option>
+                    <option value="app">Desktop App</option>
+                  </select>
+                </Field>
                 <Field label="Version">
                   <input
                     value={activePack.version}
@@ -516,6 +741,20 @@ export const AdminStudioView: React.FC = () => {
                       })
                     }
                     className="input-dark font-mono"
+                  />
+                </Field>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label="Tagline">
+                  <input
+                    value={activePack.tagline}
+                    onChange={(e) =>
+                      updateDraft((m) => {
+                        m.packs[editingPackIdx].tagline = e.target.value;
+                      })
+                    }
+                    className="input-dark"
                   />
                 </Field>
                 <Field label="Accent Color">
@@ -530,82 +769,179 @@ export const AdminStudioView: React.FC = () => {
                     className="h-9 w-full cursor-pointer rounded-xl border border-[var(--border-subtle)] bg-black/35 p-1"
                   />
                 </Field>
-                <Field label="Default Launch Mode">
-                  <select
-                    value={activePack.defaultLaunchMode}
-                    onChange={(e) =>
-                      updateDraft((m) => {
-                        m.packs[editingPackIdx].defaultLaunchMode = e.target.value as 'auto-join' | 'main-menu';
-                      })
-                    }
-                    className="h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[#141720] px-3 text-xs text-white"
-                  >
-                    <option value="auto-join">Auto-Join Server</option>
-                    <option value="main-menu">Main Menu</option>
-                  </select>
-                </Field>
               </div>
 
-              {activePack.kind === 'minecraft' && activePack.minecraft && (
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <Field label="MC Version">
+              {/* Custom Artwork: Icon, Hero Image, Logo */}
+              <div className="space-y-2.5 rounded-2xl border border-[var(--border-subtle)] bg-black/20 p-4">
+                <div className="flex items-center gap-2 text-xs font-semibold text-white">
+                  <ImageIcon className="h-4 w-4 text-[var(--brand-primary)]" />
+                  <span>Custom Icon, Hero Image & Logo</span>
+                </div>
+                {(
+                  [
+                    ['iconUrl', 'App Icon URL'],
+                    ['heroImageUrl', 'Hero Banner Image URL'],
+                    ['logoUrl', 'Title Logo Image URL (optional)'],
+                  ] as const
+                ).map(([field, label]) => (
+                  <div key={field} className="flex items-center gap-2">
                     <input
-                      value={activePack.minecraft.mcVersion}
+                      value={activePack[field] || ''}
                       onChange={(e) =>
                         updateDraft((m) => {
-                          m.packs[editingPackIdx].minecraft!.mcVersion = e.target.value;
+                          m.packs[editingPackIdx][field] = e.target.value;
                         })
                       }
-                      className="input-dark font-mono"
+                      placeholder={label}
+                      className="input-dark flex-1 font-mono"
                     />
-                  </Field>
-                  <Field label="Loader">
-                    <select
-                      value={activePack.minecraft.loader}
-                      onChange={(e) =>
-                        updateDraft((m) => {
-                          m.packs[editingPackIdx].minecraft!.loader = e.target.value as PackEntry['minecraft'] extends infer T
-                            ? T extends { loader: infer L }
-                              ? L
-                              : never
-                            : never;
-                        })
-                      }
-                      className="h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[#141720] px-2 text-xs text-white"
+                    <button
+                      onClick={() => void uploadCustomImage(field)}
+                      className="h-9 shrink-0 rounded-xl bg-white/10 px-3 text-xs text-white hover:bg-white/15"
                     >
-                      <option value="forge">Forge</option>
-                      <option value="neoforge">NeoForge</option>
-                      <option value="fabric">Fabric</option>
-                      <option value="quilt">Quilt</option>
-                      <option value="vanilla">Vanilla</option>
-                    </select>
-                  </Field>
-                  <Field label="Loader Ver.">
+                      Upload
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              {/* Minecraft Version & Loader Downloader Overhaul */}
+              {activePack.kind === 'minecraft' && activePack.minecraft && (
+                <div className="space-y-3 rounded-2xl border border-[var(--brand-primary)]/25 bg-[var(--brand-primary)]/8 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-white">
+                      Minecraft Version, Loader & Runtime Installer
+                    </span>
+                    <button
+                      disabled={installingMc}
+                      onClick={() => void testDownloadMc()}
+                      className="flex items-center gap-1.5 rounded-lg bg-[var(--brand-primary)] px-3 py-1.5 text-[11px] font-bold text-[#0A0B0F] disabled:opacity-50"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>
+                        {installingMc ? 'Downloading...' : 'Download MC + Loader'}
+                      </span>
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <Field label="MC Version">
+                      <select
+                        value={activePack.minecraft.mcVersion}
+                        onChange={(e) =>
+                          updateDraft((m) => {
+                            const v = e.target.value;
+                            m.packs[editingPackIdx].minecraft!.mcVersion = v;
+                            m.packs[editingPackIdx].minecraft!.javaMajor =
+                              v.startsWith('1.21') || v.startsWith('1.20.5') || v.startsWith('1.20.6')
+                                ? 21
+                                : 17;
+                          })
+                        }
+                        className="h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[#141720] px-2 text-xs text-white"
+                      >
+                        {!mcVersions.includes(activePack.minecraft.mcVersion) && (
+                          <option value={activePack.minecraft.mcVersion}>
+                            {activePack.minecraft.mcVersion}
+                          </option>
+                        )}
+                        {mcVersions.map((v) => (
+                          <option key={v} value={v}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="Loader">
+                      <select
+                        value={activePack.minecraft.loader}
+                        onChange={(e) =>
+                          updateDraft((m) => {
+                            m.packs[editingPackIdx].minecraft!.loader = e.target.value as LoaderType;
+                          })
+                        }
+                        className="h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[#141720] px-2 text-xs text-white"
+                      >
+                        <option value="forge">Forge</option>
+                        <option value="neoforge">NeoForge</option>
+                        <option value="fabric">Fabric</option>
+                        <option value="quilt">Quilt</option>
+                        <option value="vanilla">Vanilla</option>
+                      </select>
+                    </Field>
+                    <Field label="Loader Version">
+                      <select
+                        value={activePack.minecraft.loaderVersion}
+                        onChange={(e) =>
+                          updateDraft((m) => {
+                            m.packs[editingPackIdx].minecraft!.loaderVersion = e.target.value;
+                          })
+                        }
+                        className="h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[#141720] px-2 text-xs text-white"
+                      >
+                        {activePack.minecraft.loaderVersion &&
+                          !loaderVersions.includes(activePack.minecraft.loaderVersion) && (
+                            <option value={activePack.minecraft.loaderVersion}>
+                              {activePack.minecraft.loaderVersion}
+                            </option>
+                          )}
+                        {loaderVersions.map((lv) => (
+                          <option key={lv} value={lv}>
+                            {lv}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="Java Major">
+                      <select
+                        value={activePack.minecraft.javaMajor}
+                        onChange={(e) =>
+                          updateDraft((m) => {
+                            m.packs[editingPackIdx].minecraft!.javaMajor = Number(e.target.value);
+                          })
+                        }
+                        className="h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[#141720] px-2 text-xs text-white"
+                      >
+                        <option value={8}>Java 8</option>
+                        <option value={17}>Java 17</option>
+                        <option value={21}>Java 21</option>
+                      </select>
+                    </Field>
+                  </div>
+                </div>
+              )}
+
+              {/* Generic Game / App Executable Config */}
+              {activePack.kind !== 'minecraft' && activePack.generic && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Field label="Executable Filename (.exe)">
                     <input
-                      value={activePack.minecraft.loaderVersion}
+                      value={activePack.generic.executable}
                       onChange={(e) =>
                         updateDraft((m) => {
-                          m.packs[editingPackIdx].minecraft!.loaderVersion = e.target.value;
+                          m.packs[editingPackIdx].generic!.executable = e.target.value;
                         })
                       }
                       className="input-dark font-mono"
                     />
                   </Field>
-                  <Field label="Server IP">
+                  <Field label="Default Launch Args">
                     <input
-                      value={activePack.minecraft.serverAddress}
+                      value={(activePack.generic.args || []).join(' ')}
                       onChange={(e) =>
                         updateDraft((m) => {
-                          m.packs[editingPackIdx].minecraft!.serverAddress = e.target.value;
+                          m.packs[editingPackIdx].generic!.args = e.target.value
+                            .split(/\s+/)
+                            .filter(Boolean);
                         })
                       }
+                      placeholder="--fullscreen"
                       className="input-dark font-mono"
                     />
                   </Field>
                 </div>
               )}
 
-              {/* Drag-and-Drop / Upload Asset Box */}
+              {/* Upload Asset Box */}
               <div
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -625,7 +961,7 @@ export const AdminStudioView: React.FC = () => {
               >
                 <Upload className="h-5 w-5 text-[var(--brand-primary)]" />
                 <p className="mt-1.5 text-xs text-white">
-                  Upload mod `.jar`, shader, config, or game `.zip`/`.exe`
+                  Upload mod `.jar`, installer `.exe`/`.msi`, or build `.zip`
                 </p>
                 <button
                   onClick={() => void stageAndHashFile()}
@@ -635,7 +971,6 @@ export const AdminStudioView: React.FC = () => {
                 </button>
               </div>
 
-              {/* Files table with Optional toggle */}
               {activePack.files.length > 0 && (
                 <div className="space-y-1.5">
                   {activePack.files.map((f, fi) => (
@@ -697,9 +1032,7 @@ export const AdminStudioView: React.FC = () => {
           <div className="glass-panel rounded-2xl p-5">
             <div className="flex items-center gap-2">
               <History className="h-4 w-4 text-[var(--brand-primary)]" />
-              <h2 className="font-display text-sm font-semibold text-white">
-                Rollback History
-              </h2>
+              <h2 className="font-display text-sm font-semibold text-white">Rollback History</h2>
             </div>
             <div className="mt-3 space-y-2">
               {draft.history.slice(0, 6).map((h) => (

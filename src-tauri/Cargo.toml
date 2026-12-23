@@ -1,6 +1,6 @@
 [package]
 name = "fatgoats-launcher"
-version = "1.0.0"
+version = "1.1.0"
 description = "Official FatGoats Studios Windows Desktop Game & Modpack Launcher"
 authors = ["FatGoats Studios <youngtoaster>"]
 edition = "2021"
