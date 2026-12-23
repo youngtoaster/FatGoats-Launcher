@@ -89,6 +89,7 @@ pub async fn cmd_launch_pack(
     extra_args: Option<String>,
 ) -> Result<LaunchOutcome, String> {
     let outcome = minecraft::launch_pack(
+        Some(&app),
         &pack,
         &settings,
         account.as_ref(),
@@ -354,7 +355,15 @@ pub async fn cmd_install_mc_runtime(
     java_major: u32,
 ) -> Result<String, String> {
     let java = minecraft::ensure_portable_java(java_major).await?;
-    let jar = minecraft::ensure_minecraft_client_installed(&mc_version, &loader, &loader_version).await?;
+    let jar = minecraft::ensure_minecraft_client_installed_with_progress(
+        None,
+        "minecraft",
+        &mc_version,
+        &loader,
+        &loader_version,
+        Some(&java),
+    )
+    .await?;
     Ok(format!(
         "Installed Java {} ({}) and Minecraft {} ({} {}) at {}",
         java_major,

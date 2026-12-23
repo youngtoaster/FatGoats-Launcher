@@ -124,11 +124,13 @@ export default function App() {
                     : 'border-white/15 text-white'
             }`}
           >
-            <div>
-              <div className="font-semibold">{t.title}</div>
-              {t.description && <div className="mt-0.5 text-[11px] opacity-80">{t.description}</div>}
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold break-words">{t.title}</div>
+              {t.description && (
+                <div className="mt-0.5 text-[11px] opacity-80 break-all">{t.description}</div>
+              )}
             </div>
-            <button onClick={() => dismissToast(t.id)} className="opacity-70 hover:opacity-100">
+            <button onClick={() => dismissToast(t.id)} className="shrink-0 opacity-70 hover:opacity-100">
               <X className="h-3.5 w-3.5" />
             </button>
           </div>

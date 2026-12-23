@@ -264,8 +264,13 @@ pub async fn sync_pack_delta(
             .map_err(|e| format!("Failed downloading {}: {e}", file.path))?;
 
         if !response.status().is_success() {
+            let hint = if response.status() == reqwest::StatusCode::NOT_FOUND {
+                " (Check that the repository or release asset is public.)"
+            } else {
+                ""
+            };
             return Err(format!(
-                "Download failed for {} (HTTP {})",
+                "Download failed for {} (HTTP {}){hint}",
                 file.path,
                 response.status()
             ));

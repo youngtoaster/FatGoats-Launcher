@@ -341,7 +341,7 @@ export const SettingsView: React.FC = () => {
         <section className="glass-panel flex flex-wrap items-center justify-between gap-4 rounded-2xl p-6">
           <div className="text-xs text-[var(--text-secondary)]">
             <div className="font-display text-sm font-semibold text-white">
-              FatGoats Launcher v1.1.0
+              FatGoats Launcher v1.2.0
             </div>
             {systemSpecs && (
               <div className="mt-1">
